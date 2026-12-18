@@ -1,0 +1,450 @@
+
+{% extends "base.html" %}
+
+{% block title %}CashPulse | Welcome Back{% endblock %}
+
+{% block content %}
+
+<link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+/>
+
+<style>
+    .login-page {
+        --primary: #0d9488;
+        --primary-dark: #0f766e;
+        position: relative;
+        isolation: isolate;
+        min-height: 100vh;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 35px 18px;
+        box-sizing: border-box;
+        overflow: hidden;
+        font-family: "Segoe UI", Tahoma, sans-serif;
+        background: #101d2b;
+    }
+
+    #login-map {
+        position: absolute;
+        inset: 0;
+        z-index: -2;
+        background: #172b3c;
+    }
+
+    .login-overlay {
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background:
+            linear-gradient(
+                120deg,
+                rgba(7, 20, 35, 0.88),
+                rgba(8, 30, 43, 0.68),
+                rgba(7, 20, 35, 0.86)
+            );
+    }
+
+    .login-card {
+        width: min(100%, 440px);
+        box-sizing: border-box;
+        padding: 42px 40px;
+        border-radius: 24px;
+        background: rgba(255, 255, 255, 0.96);
+        border: 1px solid rgba(255, 255, 255, 0.7);
+        box-shadow: 0 25px 80px rgba(0, 0, 0, 0.35);
+        color: #172b3c;
+        animation: card-appear 0.6s ease-out;
+    }
+
+    @keyframes card-appear {
+        from {
+            opacity: 0;
+            transform: translateY(18px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    .login-brand {
+        text-align: center;
+        margin-bottom: 32px;
+    }
+
+    .brand-icon {
+        width: 62px;
+        height: 62px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto 16px;
+        border-radius: 19px;
+        color: white;
+        font-size: 29px;
+        font-weight: 800;
+        background: linear-gradient(135deg, #0d9488, #14b8a6);
+        box-shadow: 0 8px 22px rgba(13, 148, 136, 0.28);
+    }
+
+    .login-brand h1 {
+        margin: 0;
+        font-size: 34px;
+        font-weight: 800;
+        letter-spacing: -1px;
+        color: #142b3c;
+    }
+
+    .login-brand h1 span {
+        color: #0d9488;
+    }
+
+    .login-brand p {
+        margin: 9px 0 0;
+        color: #718096;
+        font-size: 14px;
+    }
+
+    .welcome-title {
+        margin-bottom: 22px;
+    }
+
+    .welcome-title h2 {
+        margin: 0 0 7px;
+        font-size: 21px;
+        font-weight: 700;
+        color: #1e3447;
+    }
+
+    .welcome-title p {
+        margin: 0;
+        color: #81909e;
+        font-size: 13px;
+    }
+
+    .form-group {
+        margin-bottom: 19px;
+    }
+
+    .form-group label {
+        display: block;
+        margin-bottom: 8px;
+        font-size: 13px;
+        font-weight: 700;
+        color: #34495e;
+    }
+
+    .login-card input,
+    .governorate-select {
+        display: block;
+        width: 100%;
+        height: 49px;
+        box-sizing: border-box;
+        padding: 0 14px;
+        border: 1px solid #e1e8ee;
+        border-radius: 11px;
+        outline: none;
+        background: #f8fafc;
+        color: #263b4d;
+        font-size: 14px;
+        font-family: inherit;
+        transition: 0.2s ease;
+    }
+
+    .login-card input::placeholder {
+        color: #a5b0ba;
+    }
+
+    .login-card input:focus,
+    .governorate-select:focus {
+        border-color: #0d9488;
+        background: white;
+        box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.11);
+    }
+
+    .governorate-select {
+        cursor: pointer;
+    }
+
+    .login-button {
+        width: 100%;
+        height: 51px;
+        margin-top: 7px;
+        border: none;
+        border-radius: 11px;
+        background: linear-gradient(135deg, #0d9488, #0f766e);
+        color: white;
+        font-size: 15px;
+        font-weight: 700;
+        cursor: pointer;
+        box-shadow: 0 7px 18px rgba(13, 148, 136, 0.22);
+        transition: 0.2s ease;
+    }
+
+    .login-button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 24px rgba(13, 148, 136, 0.3);
+    }
+
+    .login-button:active {
+        transform: translateY(0);
+    }
+
+    .login-error {
+        padding: 12px 14px;
+        margin-bottom: 20px;
+        border: 1px solid #fecaca;
+        border-radius: 10px;
+        background: #fef2f2;
+        color: #b91c1c;
+        font-size: 13px;
+        text-align: center;
+    }
+
+    .register-area {
+        margin-top: 25px;
+        padding-top: 20px;
+        border-top: 1px solid #edf1f4;
+        text-align: center;
+        color: #7b8996;
+        font-size: 13px;
+    }
+
+    .register-link {
+        display: inline-block;
+        margin-top: 7px;
+        color: #0d9488;
+        font-weight: 700;
+        text-decoration: none;
+    }
+
+    .register-link:hover {
+        color: #0f766e;
+        text-decoration: underline;
+    }
+
+    .map-label {
+        position: absolute;
+        bottom: 22px;
+        left: 22px;
+        z-index: 2;
+        padding: 9px 14px;
+        border: 1px solid rgba(255,255,255,0.2);
+        border-radius: 9px;
+        background: rgba(10, 28, 10, 0.65);
+        color: rgba(255,255,255,0.85);
+        font-size: 12px;
+        backdrop-filter: blur(-20px);
+    }
+
+    @media (max-width: 480px) {
+        .login-page {
+            padding: 20px 14px;
+        }
+
+        .login-card {
+            padding: 32px 23px;
+            border-radius: 20px;
+        }
+
+        .login-brand h1 {
+            font-size: 30px;
+        }
+
+        .map-label {
+            display: none;
+        }
+    }
+</style>
+
+<div class="login-page">
+
+    <div id="login-map"></div>
+    <div class="login-overlay"></div>
+
+    <div class="login-card">
+
+        <div class="login-brand">
+            <div class="brand-icon">C</div>
+
+            <h1>Cash<span>Pulse</span></h1>
+
+            <p>Your smart guide to ATMs across Egypt</p>
+        </div>
+
+        <div class="welcome-title">
+            <h2>Welcome back</h2>
+            <p>Sign in to continue exploring nearby ATMs.</p>
+        </div>
+
+        {% if error %}
+            <div class="login-error">
+                {{ error }}
+            </div>
+        {% endif %}
+
+        <form method="POST">
+            {% csrf_token %}
+
+            <div class="form-group">
+                <label for="governorate">Your governorate</label>
+
+                <select
+                    id="governorate"
+                    name="governorate"
+                    class="governorate-select"
+                    required
+                >
+                    <option value="" disabled selected>
+                        Select your governorate
+                    </option>
+
+                    <option value="cairo">القاهرة</option>
+                    <option value="alexandria">الإسكندرية</option>
+                    <option value="port_said">بورسعيد</option>
+                    <option value="suez">السويس</option>
+                    <option value="damietta">دمياط</option>
+                    <option value="dakahlia">الدقهلية</option>
+                    <option value="sharqia">الشرقية</option>
+                    <option value="qalyubia">القليوبية</option>
+                    <option value="kafr_el_sheikh">كفر الشيخ</option>
+                    <option value="gharbia">الغربية</option>
+                    <option value="monufia">المنوفية</option>
+                    <option value="beheira">البحيرة</option>
+                    <option value="ismailia">الإسماعيلية</option>
+                    <option value="giza">الجيزة</option>
+                    <option value="beni_suef">بني سويف</option>
+                    <option value="fayoum">الفيوم</option>
+                    <option value="minya">المنيا</option>
+                    <option value="assiut">أسيوط</option>
+                    <option value="sohag">سوهاج</option>
+                    <option value="qena">قنا</option>
+                    <option value="luxor">الأقصر</option>
+                    <option value="aswan">أسوان</option>
+                    <option value="red_sea">البحر الأحمر</option>
+                    <option value="new_valley">الوادي الجديد</option>
+                    <option value="matrouh">مطروح</option>
+                    <option value="north_sinai">شمال سيناء</option>
+                    <option value="south_sinai">جنوب سيناء</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="username">Username</label>
+
+                <input
+                    id="username"
+                    type="text"
+                    name="username"
+                    placeholder="Enter your username"
+                    autocomplete="username"
+                    required
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="password">Password</label>
+
+                <input
+                    id="password"
+                    type="password"
+                    name="password"
+                    placeholder="Enter your password"
+                    autocomplete="current-password"
+                    required
+                >
+            </div>
+
+            <button type="submit" class="login-button">
+                Sign in to CashPulse
+            </button>
+        </form>
+
+        <div class="register-area">
+            Don't have an account?
+
+            <a href="{% url 'register' %}" class="register-link">
+                Create a new account
+            </a>
+        </div>
+
+    </div>
+
+    <div class="map-label">
+        Explore Egypt · Find ATMs near you
+    </div>
+
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+    const loginMap = L.map("login-map", {
+        zoomControl: false,
+        attributionControl: true,
+        dragging: false,
+        scrollWheelZoom: false,
+        doubleClickZoom: false,
+        touchZoom: false,
+        keyboard: false
+    }).setView([27.5, 30.8], 6);
+
+    const governorates = {
+        cairo: [30.0444, 31.2357],
+        alexandria: [31.2001, 29.9187],
+        port_said: [31.2653, 32.3019],
+        suez: [29.9668, 32.5498],
+        damietta: [31.4175, 31.8144],
+        dakahlia: [31.0409, 31.3785],
+        sharqia: [30.7327, 31.7195],
+        qalyubia: [30.4667, 31.1833],
+        kafr_el_sheikh: [31.1107, 30.9388],
+        gharbia: [30.8754, 31.0335],
+        monufia: [30.5972, 30.9876],
+        beheira: [30.8481, 30.3436],
+        ismailia: [30.5833, 32.2667],
+        giza: [30.0131, 31.2089],
+        beni_suef: [29.0661, 31.0994],
+        fayoum: [29.3084, 30.8428],
+        minya: [28.1099, 30.7503],
+        assiut: [27.1809, 31.1837],
+        sohag: [26.5591, 31.6957],
+        qena: [26.1551, 32.7160],
+        luxor: [25.6872, 32.6396],
+        aswan: [24.0889, 32.8998],
+        red_sea: [27.2579, 33.8116],
+        new_valley: [25.4410, 30.5586],
+        matrouh: [31.3543, 27.2373],
+        north_sinai: [30.0444, 33.0116],
+        south_sinai: [28.5392, 33.9358]
+    };
+
+    L.tileLayer(
+        "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+        {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; CARTO',
+            subdomains: "abcd",
+            maxZoom: 20
+        }
+    ).addTo(loginMap);
+
+    const governorateSelect = document.querySelector(
+        'select[name="governorate"]'
+    );
+
+    governorateSelect.addEventListener("change", function () {
+        const location = governorates[this.value];
+
+        if (location) {
+            loginMap.flyTo(location, 11, {
+                duration: 2
+            });
+        }
+    });
+</script>
+
+{% endblock %}

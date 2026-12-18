@@ -1,0 +1,22 @@
+
+{% extends "admin/change_form.html" %}
+
+{% block object-tools-items %}
+
+    {{ block.super }}
+
+    {% if original %}
+        <li>
+            <a href="{% url 'admin:atms_atmimportbatch_generate_records' original.pk %}">
+                Generate Import Records
+            </a>
+        </li>
+
+        <li>
+            <a href="{% url 'admin:atms_atmimportrecord_changelist' %}?batch__id__exact={{ original.pk }}">
+                View Import Records
+            </a>
+        </li>
+    {% endif %}
+
+{% endblock %}

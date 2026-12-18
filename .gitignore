@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual Environment
+.venv/
+venv/
+env/
+
+# Django
+*.log
+local_settings.py
+db.sqlite3
+db.sqlite3-journal
+
+# Backups
+*.bak
+*.backup
+*.sqlite3
+*.sqlite3-journal
+
+# Secrets and certificates
+.env
+.env.*
+!.env.example
+cert.key
+cert.crt
+*.pem
+
+# User uploads
+media/
+
+# Local data files
+data/
+*.csv
+*.xlsx
+*.geojson
+
+# IDE
+.vscode/
+.idea/
+
+# Operating System
+.DS_Store
+Thumbs.db
+
+# Documentation
+!README.md
+!LICENSE
+!CONTRIBUTING.md
+
+# Environment example
+!.env.example

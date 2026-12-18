@@ -1,0 +1,2885 @@
+{% extends "base.html" %}
+
+{% block title %}
+CashPulse - ATM Map
+{% endblock %}
+
+{% block content %}
+
+<div class="cashpulse-header">
+
+    <div>
+        <h1>CashPulse</h1>
+        <p>
+            Find ATMs around {{ governorate|default:"Egypt"|title }}
+        </p>
+    </div>
+
+    <a href="{% url 'login' %}" class="login-link">
+        🔐 Login
+    </a>
+
+    <button id="locate-btn" type="button">
+        📍 My Location
+    </button>
+
+    <button type="button" id="find-nearest-btn">
+        📍 Find Nearest ATM
+    </button>
+
+</div>
+
+<!-- =========================
+     Filters
+========================= -->
+
+<div class="filters">
+
+    <select id="bank-filter">
+        <option value="">All Banks</option>
+    </select>
+
+
+
+    <select
+        id="verification-filter"
+        style="display: inline-block !important;"
+    >
+        <option value="">Verification Status</option>
+        <option value="verified">Verified</option>
+        <option value="unverified">Unverified</option>
+    </select>
+
+        <select id="status-filter">
+        <option value="">All Status</option>
+        <option value="available">Available</option>
+        <option value="busy">Busy</option>
+        <option value="offline">Offline</option>
+    </select>
+
+    <label>
+        <input
+            type="checkbox"
+            id="withdrawal-filter"
+        >
+        Withdrawal
+    </label>
+
+    <label>
+        <input
+            type="checkbox"
+            id="deposit-filter"
+        >
+        Deposit
+    </label>
+
+    <label>
+        <input
+            type="checkbox"
+            id="currency-exchange-filter"
+        >
+        Currency Exchange
+    </label>
+
+</div>
+
+<!-- =========================
+     Map
+========================= -->
+
+
+<div id="map-container">
+
+    <div id="map"></div>
+
+    <button
+        type="button"
+        id="add-atm-mode-btn"
+    >
+        ➕ Add New ATM
+    </button>
+
+</div>
+
+<!-- =========================
+     Add ATM Form
+========================= -->
+
+<div id="atm-form">
+
+    <h3 id="atm-form-title">Add ATM</h3>
+
+    <form id="add-atm-form">
+
+        {% csrf_token %}
+
+        <!-- =========================
+            Governorate
+            Detected automatically
+        ========================== -->
+
+        <div class="form-group">
+
+            <label for="governorate">
+                Governorate
+            </label>
+
+            <input
+                type="text"
+                id="governorate"
+                name="governorate"
+                readonly
+                placeholder="Detecting..."
+            >
+
+            <small id="location-message">
+                📍 Select the ATM location from the map
+            </small>
+
+        </div>
+
+        <!-- =========================
+            Bank
+        ========================== -->
+
+        <div class="form-group">
+
+            <label for="bank">
+                Bank Name
+                <span class="required-dot">●</span>
+            </label>
+
+            <select
+                id="bank"
+                name="bank"
+                required
+            >
+
+                <option value="">
+                    Select Bank
+                </option>
+
+            </select>
+
+        </div>
+
+        <!-- =========================
+            Services
+        ========================== -->
+
+        <div class="services">
+
+            <label>
+                <input
+                    type="checkbox"
+                    id="withdrawal"
+                    name="withdrawal"
+                    value="true"
+                >
+
+                Withdrawal
+            </label>
+
+            <label>
+                <input
+                    type="checkbox"
+                    id="deposit"
+                    name="deposit"
+                    value="true"
+                >
+
+                Deposit
+            </label>
+
+            <label>
+            <input
+                type="checkbox"
+                id="currency_exchange"
+                name="currency_exchange"
+                value="true"
+            >
+
+            Currency Exchange
+        </label>
+
+        </div>
+
+        <!-- =========================
+            Status
+        ========================== -->
+
+        <div class="form-group">
+
+            <label for="status">
+                Status
+            </label>
+
+            <select
+                id="status"
+                name="status"
+            >
+
+                <option value="available">
+                    Available
+                </option>
+
+                <option value="busy">
+                    Busy
+                </option>
+
+                <option value="offline">
+                    Offline
+                </option>
+
+            </select>
+
+        </div>
+
+        <!-- =========================
+            Hidden Coordinates
+            Filled automatically
+        ========================== -->
+
+        <input
+            type="hidden"
+            id="latitude"
+            name="latitude"
+        >
+
+        <input
+            type="hidden"
+            id="longitude"
+            name="longitude"
+        >
+
+        <!-- =========================
+            Buttons
+        ========================== -->
+
+        <div class="form-buttons">
+
+            
+            <button
+                type="button"
+                id="confirm-atm-location-btn"
+                disabled
+            >
+                تأكيد الموقع
+            </button>
+
+
+            <button
+                type="submit"
+                id="save-atm-btn"
+            >
+                Save ATM
+            </button>
+
+            <button
+                type="button"
+                id="cancel-btn"
+            >
+                Cancel
+            </button>
+
+        </div>
+
+</form>
+
+</div>
+
+
+<link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+/>
+
+
+<style>
+
+#governorate {
+    background-color: #e9ecef;
+    color: #495057;
+    cursor: not-allowed;
+    font-weight: 500;
+}
+
+.cashpulse-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.cashpulse-header h1 {
+    margin-bottom: 5px;
+}
+
+.cashpulse-header p {
+    margin: 0;
+    color: #666;
+}
+
+
+#map-container {
+    position: relative;
+    width: 100%;
+}
+
+#map-container #map {
+    width: 100%;
+    height: 70vh;
+    min-height: 450px;
+}
+
+#add-atm-mode-btn {
+    position: absolute;
+    bottom: 20px;
+    right: 20px;
+    z-index: 1000;
+
+    padding: 12px 18px;
+    border: none;
+    border-radius: 12px;
+
+    background: #198754;
+    color: white;
+
+    font-size: 15px;
+    font-weight: bold;
+
+    cursor: pointer;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+}
+
+#add-atm-mode-btn:hover {
+    background: #146c43;
+}
+
+#add-atm-mode-btn:focus-visible {
+    outline: 3px solid #ffc107;
+    outline-offset: 3px;
+}
+
+
+.user-location-marker {
+    background: transparent;
+    border: none;
+}
+
+.user-location-pin {
+    font-size: 34px;
+    line-height: 40px;
+    text-align: center;
+}
+
+/* Filters */
+
+.filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 15px;
+}
+
+.filters input[type="text"],
+.filters select {
+    padding: 9px;
+    border: 1px solid #ccc;
+    border-radius: 5px;
+}
+
+.filters label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.add-atm-marker {
+    background: white;
+    border: 3px solid #198754;
+    border-radius: 50%;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+/* Map */
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+}
+
+#map-container {
+    position: relative;
+    width: 100%;
+    height: calc(100vh - 180px);
+    min-height: 400px;
+}
+
+#map {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+}
+
+
+/* Make ATM popup background transparent */
+.leaflet-popup-content-wrapper {
+    background: rgba(255, 255, 255, 0.55) !important;
+    color: #222 !important;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+}
+
+/* Keep popup text readable */
+.leaflet-popup-content {
+    color: #222 !important;
+}
+
+/* Make the popup tip transparent too */
+.leaflet-popup-tip {
+    background: rgba(255, 255, 255, -.9) !important;
+}*/
+
+
+/* Form */
+
+#atm-form {
+    display: none;
+    margin-top: 20px;
+    padding: 20px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    background: #f8f8f8;
+}
+
+.form-group {
+    margin-bottom: 15px;
+}
+
+.form-group label {
+    display: block;
+    margin-bottom: 5px;
+    font-weight: bold;
+}
+
+.form-group input,
+.form-group select {
+    width: 100%;
+    max-width: 400px;
+    padding: 9px;
+    border: 1px solid #ccc;
+    border-radius: 5px;
+    box-sizing: border-box;
+}
+
+.services {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 15px;
+}
+
+.coordinates {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 15px;
+}
+
+.coordinates input {
+    padding: 8px;
+}
+
+.form-buttons {
+    display: flex;
+    gap: 10px;
+}
+
+button {
+    padding: 9px 15px;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+#locate-btn {
+    background: #333;
+    color: white;
+}
+
+.form-buttons button[type="submit"] {
+    background: #198754;
+    color: white;
+}
+
+#cancel-btn {
+    background: #dc3545;
+    color: white;
+}
+
+#verification-filter {
+    display: inline-block !important;
+    visibility: visible !important;
+    width: auto !important;
+    height: auto !important;
+}
+
+</style>
+
+<script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
+</script>
+
+<script>
+
+/* =========================
+   Map
+========================= */
+
+
+const governorates = {
+
+    cairo: {
+        name: "Cairo",
+        center: [30.0, 31.5357],
+        zoom: 11
+    },
+
+    alexandria: {
+        name: "Alexandria",
+        center: [31.2001, 29.9187],
+        zoom: 10
+    },
+
+    port_said: {
+        name: "Port Said",
+        center: [31.2653, 32.3019],
+        zoom: 13
+    },
+
+    suez: {
+        name: "Suez",
+        center: [29.9668, 32.5498],
+        zoom: 13
+    },
+
+    damietta: {
+        name: "Damietta",
+        center: [31.4175, 31.8144],
+        zoom: 12
+    },
+
+    dakahlia: {
+        name: "Mansoura",
+        center: [31.0409, 31.3785],
+        zoom: 13
+    },
+
+    sharqia: {
+        name: "Zagazig",
+        center: [30.5877, 31.5020],
+        zoom: 12
+    },
+
+    qalyubia: {
+        name: "Banha",
+        center: [30.4667, 31.1833],
+        zoom: 13
+    },
+
+    kafr_el_sheikh: {
+        name: "Kafr El Sheikh",
+        center: [31.1107, 30.9388],
+        zoom: 12
+    },
+
+    gharbia: {
+        name: "Tanta",
+        center: [30.7865, 31.0004],
+        zoom: 11
+    },
+
+    monufia: {
+        name: "Shebin El Kom",
+        center: [30.5526, 31.0090],
+        zoom: 11
+    },
+
+    beheira: {
+        name: "Damanhur",
+        center: [31.0341, 30.4682],
+        zoom: 11
+    },
+
+    ismailia: {
+        name: "Ismailia",
+        center: [30.5965, 32.2715],
+        zoom: 13
+    },
+
+    giza: {
+        name: "Giza",
+        center: [30.0131, 31.050],
+        zoom: 13
+    },
+
+    beni_suef: {
+        name: "Beni Suef",
+        center: [29.0661, 31.0994],
+        zoom: 12
+    },
+
+    fayoum: {
+        name: "Fayoum",
+        center: [29.3084, 30.8428],
+        zoom: 12
+    },
+
+    minya: {
+        name: "Minya",
+        center: [28.1099, 30.7503],
+        zoom: 10
+    },
+
+    assiut: {
+        name: "Assiut",
+        center: [27.2, 31.1837],
+        zoom: 10
+    },
+
+    sohag: {
+        name: "Sohag",
+        center: [26.5591, 31.6957],
+        zoom: 10
+    },
+
+    qena: {
+        name: "Qena",
+        center: [26.1551, 32.7160],
+        zoom: 11
+    },
+
+    luxor: {
+        name: "Luxor",
+        center: [25.6872, 32.6396],
+        zoom: 11
+    },
+
+    aswan: {
+        name: "Aswan",
+        center: [24.55, 32.8998],
+        zoom: 10
+    },
+
+    red_sea: {
+        name: "Hurghada",
+        center: [27.2579, 33.8116],
+        zoom: 9
+    },
+
+    new_valley: {
+        name: "Kharga",
+        center: [25.0, 30.5586],
+        zoom: 9
+    },
+
+    matrouh: {
+        name: "Marsa Matrouh",
+        center: [31.3543, 27.2373],
+        zoom: 9
+    },
+
+    north_sinai: {
+        name: "El Arish",
+        center: [30.5, 33.4984],
+        zoom: 9
+    },
+
+    south_sinai: {
+        name: "El Tor",
+        center: [28.58417, 33.6222],
+        zoom: 9
+    }
+};
+
+const selectedGovernorate = "{{ governorate|escapejs }}";
+
+
+const selectedConfig = governorates[selectedGovernorate];
+
+const initialLocation = selectedConfig
+    ? selectedConfig.center
+    : [30.0444, 31.2357];
+
+const initialZoom = selectedConfig
+    ? selectedConfig.zoom
+    : 10;
+
+const map = L.map("map").setView(
+    initialLocation,
+    initialZoom
+);
+
+let isAddingATM = false;
+
+let selectedLocationMarker = null;
+
+
+
+const addATMModeButton =
+    document.getElementById("add-atm-mode-btn");
+
+if (addATMModeButton) {
+    addATMModeButton.textContent = "➕ Add New ATM";
+
+    addATMModeButton.addEventListener("click", function () {
+        isAddingATM = true;
+
+        document.getElementById("atm-form").style.display = "none";
+
+        addATMModeButton.textContent = "➕ Add New ATM";
+
+        document.getElementById("location-message").textContent =
+            "📍 اضغط على موقع الماكينة على الخريطة";
+    });
+} else {
+    console.error("Add ATM button was not found.");
+}
+
+
+async function detectGovernorate(latitude, longitude) {
+
+    const governorateInput =
+        document.getElementById("governorate");
+
+    const locationMessage =
+        document.getElementById("location-message");
+
+    governorateInput.value = "";
+
+    locationMessage.textContent =
+        "🔍 Detecting governorate...";
+
+    try {
+
+        const url =
+            "https://nominatim.openstreetmap.org/reverse" +
+            "?format=jsonv2" +
+            "&lat=" + latitude +
+            "&lon=" + longitude +
+            "&zoom=10" +
+            "&addressdetails=1" +
+            "&accept-language=en";
+
+        console.log(
+            "Reverse geocoding URL:",
+            url
+        );
+
+        const response =
+            await fetch(url);
+
+        if (!response.ok) {
+
+            throw new Error(
+                "Reverse geocoding failed: " +
+                response.status
+            );
+        }
+
+        const data =
+            await response.json();
+
+        console.log(
+            "Reverse geocoding response:",
+            data
+        );
+
+        const governorateMap = {
+            "Cairo": "cairo",
+            "Alexandria": "alexandria",
+            "Port Said": "port_said",
+            "Suez": "suez",
+            "Damietta": "damietta",
+            "Dakahlia": "dakahlia",
+            "Sharqia": "sharqia",
+            "Qalyubia": "qalyubia",
+            "Kafr El Sheikh": "kafr_el_sheikh",
+            "Gharbia": "gharbia",
+            "Monufia": "monufia",
+            "Beheira": "beheira",
+            "Ismailia": "ismailia",
+            "Giza": "giza",
+            "Beni Suef": "beni_suef",
+            "Fayoum": "fayoum",
+            "Minya": "minya",
+            "Assiut": "assiut",
+            "Sohag": "sohag",
+            "Qena": "qena",
+            "Luxor": "luxor",
+            "Aswan": "aswan",
+            "Red Sea": "red_sea",
+            "New Valley": "new_valley",
+            "Matrouh": "matrouh",
+            "North Sinai": "north_sinai",
+            "South Sinai": "south_sinai"
+        };
+
+        const governorateValue =
+            governorateMap[governorate];
+
+        console.log(
+            "Detected governorate:",
+            governorate
+        );
+
+        if (!governorate) {
+
+            locationMessage.textContent =
+                "⚠️ Governorate could not be detected.";
+
+            return;
+        }
+
+        governorateInput.value =
+            governorate;
+
+        locationMessage.textContent =
+            "✅ Governorate detected automatically.";
+
+    } catch (error) {
+
+        console.error(
+            "Governorate detection error:",
+            error
+        );
+
+        locationMessage.textContent =
+            "⚠️ Could not detect governorate.";
+    }
+}
+
+
+
+
+if (governorates[selectedGovernorate]) {
+
+    setTimeout(function () {
+
+        map.panTo(initialLocation, {
+            animate: true,
+            duration: 5
+        });
+
+        setTimeout(function () {
+
+        },1200);
+
+    }, 500);
+
+}
+
+setTimeout(function() {
+
+    map.panTo(
+        initialLocation,
+        {
+            animate: true,
+            duration: 1
+        }
+    );
+
+}, 500);
+
+L.tileLayer(
+    "https://tile.openstreetmap.de/{z}/{x}/{y}.png",
+    {
+        attribution: "&copy; OpenStreetMap contributors"
+    }
+).addTo(map);
+
+/* =========================
+   Elements
+========================= */
+
+const formContainer =
+    document.getElementById("atm-form");
+formContainer.style.display = "none";    
+
+const form =
+    document.getElementById("add-atm-form");
+
+const cancelButton =
+    document.getElementById("cancel-btn");
+
+const bankFilter =
+    document.getElementById("bank-filter");
+
+const statusFilter =
+    document.getElementById("status-filter");    
+
+const withdrawalFilter =
+    document.getElementById("withdrawal-filter");
+
+const depositFilter =
+    document.getElementById("deposit-filter");
+
+const currencyExchangeFilter =
+    document.getElementById("currency-exchange-filter");
+
+const verificationFilter =
+    document.getElementById("verification-filter");    
+
+const bankSelect =
+    document.getElementById("bank");
+
+const findNearestButton =
+    document.getElementById("find-nearest-btn");
+
+   
+    console.log(
+        "Withdrawal filter checked:",
+        withdrawalFilter.checked
+    );
+
+    console.log(
+        "Deposit filter checked:",
+        depositFilter.checked
+    );    
+
+    console.log(
+        "INITIAL WITHDRAWAL CHECKED:",
+        withdrawalFilter.checked
+    );
+
+    console.log(
+        "BEFORE APPLY FILTERS:",
+        withdrawalFilter.checked
+    );
+
+let selectedMarker = null;
+
+let markers = [];
+
+let userLocation = null;
+
+let userLocationMarker = null;
+
+let currentUserLatitude = null;
+
+let currentUserLongitude = null;
+
+
+
+function calculateDistance(lat1, lon1, lat2, lon2) {
+    const R = 6371;
+
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+
+    const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(lat1 * Math.PI / 180) *
+        Math.cos(lat2 * Math.PI / 180) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+
+    const c = 2 * Math.atan2(
+        Math.sqrt(a),
+        Math.sqrt(1 - a)
+    );
+
+    return R * c;
+}
+
+function getFilteredATMs() {
+
+    console.log("GET FILTERED ATMS CALLED");
+
+    const bank = bankFilter.value;
+    const status = statusFilter.value;
+    const verification = verificationFilter.value;
+
+    const withdrawal = withdrawalFilter.checked;
+    const deposit = depositFilter.checked;
+    const currencyExchange = currencyExchangeFilter.checked;
+
+    console.log("Current filters:", {
+        bank: bank,
+        status: status,
+        withdrawal: withdrawal,
+        deposit: deposit ,
+        currencyExchange: currencyExchange
+
+    });
+
+    const filteredATMs = existingATMs.filter(function(atm) {
+
+        const hasValidLocation =
+            atm.latitude !== null &&
+            atm.longitude !== null &&
+            atm.latitude !== "" &&
+            atm.longitude !== "" &&
+            !isNaN(Number(atm.latitude)) &&
+            !isNaN(Number(atm.longitude));
+
+        const matchesBank =
+            !bank ||
+            String(atm.bank_id) === String(bank);
+
+        const matchesStatus =
+            !status ||
+            atm.status === status;
+
+        const matchesVerification =
+            !verification ||
+            atm.verification_status === verification;
+
+        const matchesWithdrawal =
+            !withdrawal ||
+            Boolean(atm.withdrawal);
+
+        const matchesDeposit =
+            !deposit ||
+            Boolean(atm.deposit);
+
+        const matchesCurrencyExchange =
+            !currencyExchange ||
+            Boolean(atm.currency_exchange);
+
+        return (
+            hasValidLocation &&
+            matchesBank &&
+            matchesStatus &&
+            matchesVerification &&
+            matchesWithdrawal &&
+            matchesDeposit &&
+            matchesCurrencyExchange
+
+        );
+    });
+
+    console.log(
+        "Filtered ATM count:",
+        filteredATMs.length
+    );
+
+    return filteredATMs;
+}
+
+
+
+document.getElementById("find-nearest-btn").addEventListener("click", function () {
+
+    if (!userLocation) {
+        alert("Please find your location first.");
+        return;
+    }
+
+    // Get ATMs according to the selected filters
+    const filteredATMs = getFilteredATMs();
+
+    let nearestATM = null;
+    let nearestDistance = Infinity;
+
+    filteredATMs.forEach(function (atm) {
+
+        const latitude = parseFloat(atm.latitude);
+        const longitude = parseFloat(atm.longitude);
+
+        if (
+            !Number.isFinite(latitude) ||
+            !Number.isFinite(longitude)
+        ) {
+            return;
+        }
+
+        const distance = calculateDistance(
+            userLocation.latitude,
+            userLocation.longitude,
+            latitude,
+            longitude
+        );
+
+        if (distance < nearestDistance) {
+            nearestDistance = distance;
+            nearestATM = atm;
+        }
+    });
+
+    if (!nearestATM) {
+        alert("No ATM with a valid location was found.");
+        return;
+    }
+
+
+    // Remove previous selected ATM marker
+    if (selectedMarker) {
+        map.removeLayer(selectedMarker);
+        selectedMarker = null;
+    }
+
+    // Remove previous ATM markers
+    markers.forEach(function (marker) {
+        map.removeLayer(marker);
+    });
+
+    markers = [];
+
+
+    // Add only the nearest ATM
+    addATMMarker(nearestATM);
+
+    const nearestMarker = markers[0];
+
+    // Format the distance from the customer to the ATM
+    const distanceText = nearestDistance < 1
+        ? `${Math.round(nearestDistance * 1000)} متر`
+        : `${nearestDistance.toFixed(2)} كم`;
+
+    // Add the distance to the ATM information popup
+    const currentPopupContent = nearestMarker.getPopup().getContent();
+
+    nearestMarker.setPopupContent(
+        currentPopupContent +
+        `<p><strong>المسافة من موقعك:</strong> ${distanceText}</p>`
+    );
+
+
+    // Move map to the nearest ATM
+    map.setView(
+        [
+            parseFloat(nearestATM.latitude),
+            parseFloat(nearestATM.longitude)
+        ],
+        16,
+        {
+            animate: true
+        }
+    );
+
+    // Open the ATM information popup
+    map.once("moveend", function () {
+        nearestMarker.openPopup();
+    });
+
+    console.log(
+        "Nearest ATM:",
+        nearestATM,
+        "Distance:",
+        nearestDistance.toFixed(2),
+        "km"
+    );
+});
+
+
+/* =========================
+   Existing ATMs
+========================= */
+
+const existingATMs = [
+    {% for atm in atms %}
+        {% if atm.latitude is not None and atm.longitude is not None %}
+        {
+            id: {{ atm.id }},
+            bank_id: {{ atm.bank.id }},
+            bank_name: "{{ atm.bank.name|escapejs }}",
+            address: "{{ atm.address|escapejs }}",
+            area: "{{ atm.area|escapejs }}",
+            latitude: {{ atm.latitude }},
+            longitude: {{ atm.longitude }},
+            status: "{{ atm.status|escapejs }}",
+            withdrawal: {{ atm.withdrawal|yesno:"true,false,null" }},
+            deposit: {{ atm.deposit|yesno:"true,false,null" }},
+            currency_exchange: {{ atm.currency_exchange|yesno:"true,false,null" }},
+            verification_status: "{{ atm.verification_status|escapejs }}"
+        },
+        {% endif %}
+    {% endfor %}
+];
+
+console.log("ATM count:", existingATMs.length);
+
+console.log(
+    "Rendered ATM IDs:",
+    existingATMs.map(function(atm) {
+        return atm.id;
+    }).join(", ")
+);
+
+console.log(
+    "WITHDRAWAL TRUE:",
+    existingATMs.filter(function(atm) {
+        return atm.withdrawal === true;
+    }).length
+);
+
+console.log(
+    "WITHDRAWAL FALSE:",
+    existingATMs.filter(function(atm) {
+        return atm.withdrawal === false;
+    }).length
+);
+
+/* =========================
+   Popup
+========================= */
+
+
+function createPopup(atm, distanceKm = null) {
+
+    let verificationInfo = "";
+
+    if (atm.verification_status === "verified") {
+        verificationInfo = `
+            <br>
+            <strong>✅verified</strong>
+            <br>
+            <div style="
+                font-size: 13px;
+                margin-top: 3px;
+            ">
+                تم التحقق من بيانات هذه الماكينة.
+            </div>
+        `;
+    } else {
+        verificationInfo = `
+            <br>
+            <strong>⚠️unverified</strong>
+            <br>
+           <div style="
+                font-size: 13px;
+                margin-top: 3px;
+            ">
+                ساعدنا في التحقق من بيانات هذه الماكينة.
+            </div>
+        `;
+    }
+
+    const statusLabels = {
+        available: "🟢 Available",
+        busy: "🟠 Busy",
+        offline: "🔴 Offline"
+    };
+
+    const statusInfo = `
+        <br>
+        <strong>ATM Status:</strong>
+        ${statusLabels[atm.status] || "Unknown"}
+    `;
+
+    let services = "";
+
+    if (atm.withdrawal) {
+        services += "💵 Withdrawal<br>";
+    }
+
+    if (atm.deposit) {
+        services += "💰 Deposit<br>";
+    }
+
+    if (atm.currency_exchange) {
+        services += "💱 Currency Exchange<br>";
+    }
+
+    if (!services) {
+        services = "No services available";
+    }
+
+    const isAuthenticated = {{ user.is_authenticated|yesno:"true,false" }};
+    const isStaff = {{ user.is_staff|yesno:"true,false" }};
+
+    function formatReportAge(createdAt) {
+        const reportDate = new Date(createdAt);
+
+        if (Number.isNaN(reportDate.getTime())) {
+            return "Time unknown";
+        }
+
+        const elapsedSeconds = Math.max(
+            0,
+            Math.floor((Date.now() - reportDate.getTime()) / 1000)
+        );
+
+        if (elapsedSeconds < 60) {
+            return "Just now";
+        }
+
+        const minutes = Math.floor(elapsedSeconds / 60);
+
+        if (minutes < 60) {
+            return `${minutes} min ago`;
+        }
+
+        const hours = Math.floor(minutes / 60);
+
+        if (hours < 24) {
+            return `${hours} hr ago`;
+        }
+
+        const days = Math.floor(hours / 24);
+
+        if (days < 30) {
+            return `${days} days ago`;
+        }
+
+        return reportDate.toLocaleString("en-GB", {
+            dateStyle: "medium",
+            timeStyle: "short"
+        });
+    }
+
+
+    function getServiceReportInfo(
+        report,
+        serviceName,
+        icon,
+        serviceEnabled
+    ) {
+        // Hide services not provided by this ATM
+        if (serviceEnabled !== true) {
+            return "";
+        }
+
+        const reportTime =
+            report && report.created_at
+                ? formatReportAge(report.created_at)
+                : "No report yet";
+
+        return `
+            <div style="
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                margin: 6px 0;
+            ">
+                <span>
+                    ${icon} <strong>${serviceName}</strong>
+                </span>
+
+                <small>${reportTime}</small>
+            </div>
+        `;
+    }
+        
+
+
+    const serviceReportsInfo = `
+        ${getServiceReportInfo(
+            atm.withdrawal_latest_report,
+            "Withdrawal",
+            "💵",
+            atm.withdrawal
+        )}
+
+        ${getServiceReportInfo(
+            atm.deposit_latest_report,
+            "Deposit",
+            "💰",
+            atm.deposit
+        )}
+
+        ${getServiceReportInfo(
+            atm.currency_exchange_latest_report,
+            "Currency Exchange",
+            "💱",
+            atm.currency_exchange
+        )}
+    `;
+
+
+
+    let latestReportInfo = "";
+
+    if (atm.latest_report) {
+        const report = atm.latest_report;
+
+        const cashStatusLabels = {
+            available: "💵 Cash Available",
+            unavailable: "❌ No Cash Available",
+            not_checked: "❔ Cash Not Checked"
+        };
+
+        const reportStatusLabels = {
+            available: "Working Normally",
+            busy: "Busy",
+            offline: "Out of Service",
+            unknown: "Unknown"
+        };
+
+    }
+
+    let actions = `
+        <br>
+        <button
+            type="button"
+            onclick="navigateToATM(
+                ${atm.id},
+                ${atm.latitude},
+                ${atm.longitude}
+            )"
+        >
+            🧭 How to Get There
+        </button>
+    `;
+
+    if (isStaff) {
+        actions += `
+            <br>
+            <button
+                type="button"
+                onclick="editATM(${atm.id})"
+            >
+                ✏️ Edit
+            </button>
+
+            <button
+                type="button"
+                onclick="deleteATM(${atm.id})"
+            >
+                🗑️ Delete
+            </button>
+        `;
+    }
+
+    
+    return `
+        <div>
+            <div style="
+                text-align: center;
+                font-size: 15px;
+                font-weight: bold;
+                margin-bottom: 3px;
+            ">
+                ${atm.bank_name}
+            </div>
+            ${
+                atm.address
+                    ? `<br><small>${atm.address}</small>`
+                    : ""
+            }
+
+            ${verificationInfo}
+
+            ${statusInfo}
+
+            <br>
+            <div style="margin-top: 12px;">
+                ${serviceReportsInfo}
+            </div>
+
+            ${
+                distanceKm !== null
+                    ? `<br><strong>📍 Distance: ${distanceKm.toFixed(2)} km away</strong>`
+                    : ""
+            }
+
+            
+
+            ${actions}
+        </div>
+    `;
+
+}
+
+
+
+function getCookie(name) {
+    let cookieValue = null;
+
+    if (document.cookie && document.cookie !== "") {
+        const cookies = document.cookie.split(";");
+
+        for (let cookie of cookies) {
+            cookie = cookie.trim();
+
+            if (cookie.startsWith(name + "=")) {
+                cookieValue = decodeURIComponent(
+                    cookie.substring(name.length + 1)
+                );
+                break;
+            }
+        }
+    }
+
+    return cookieValue;
+}
+
+
+async function navigateToATM(atmId, latitude, longitude) {
+    const url =
+        `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}`;
+
+    const mapsWindow = window.open("about:blank", "_blank");
+
+    try {
+        const response = await fetch(`/api/atms/${atmId}/visit/`, {
+            method: "POST",
+            headers: {
+                "X-CSRFToken": getCookie("csrftoken"),
+            },
+            credentials: "same-origin",
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                data.error || data.detail || "Could not register ATM visit."
+            );
+        }
+
+        if (mapsWindow) {
+            mapsWindow.location.href = url;
+        } else {
+            window.location.href = url;
+        }
+
+    } catch (error) {
+        console.error("ATM visit error:", error);
+
+        if (mapsWindow) {
+            mapsWindow.close();
+        }
+
+        alert("تعذر تسجيل الزيارة. من فضلك حاول مرة أخرى.");
+    }
+}
+
+
+
+
+function verifyATM(atmId) {
+
+    fetch(`/api/atms/${atmId}/verify/`, {
+
+        method: "POST",
+
+        headers: {
+            "X-CSRFToken":
+                document.querySelector(
+                    "[name=csrfmiddlewaretoken]"
+                ).value
+        }
+
+    })
+
+    .then(response => {
+
+        if (!response.ok) {
+            throw new Error(
+                "Verification failed: " +
+                response.status
+            );
+        }
+
+        return response.json();
+
+    })
+
+    .then(data => {
+
+        const marker = markers.find(
+            function(marker) {
+                return marker.atmData.id === atmId;
+            }
+        );
+
+        if (!marker) {
+            return;
+        }
+
+        const atm = marker.atmData;
+
+
+    if (data.verification_status === "verified") {
+
+        atm.verification_status = "verified";
+
+        atm.verified_at =
+            data.verified_at;
+
+        alert(
+            "✅ تم تأكيد هذه المكنة."
+        );
+
+    } else {
+
+        alert(
+            "⏳ تم تسجيل تأكيدك، لكن المكنة لم يتم توثيقها بعد.\n" +
+            "نحتاج إلى تأكيدات إضافية."
+        );
+    }
+
+
+        marker.setPopupContent(
+            createPopup(atm)
+        );
+
+        marker.openPopup();
+
+    })
+
+    .catch(error => {
+
+        console.error(error);
+
+        alert(
+            "Something went wrong while verifying the ATM."
+        );
+
+    });
+}
+
+function editATM(atmId) {
+
+    const marker = markers.find(function(marker) {
+        return String(marker.atmData.id) === String(atmId);
+    });
+
+    if (!marker) {
+        alert("ATM not found.");
+        return;
+    }
+
+    const atm = marker.atmData;
+
+    // Exit Add ATM mode
+    isAddingATM = false;
+
+    // Remove temporary Add ATM marker
+    if (selectedLocationMarker) {
+        map.removeLayer(selectedLocationMarker);
+        selectedLocationMarker = null;
+    }
+
+    // Disable location confirmation
+    document.getElementById(
+        "confirm-atm-location-btn"
+    ).disabled = true;
+
+    // Bank
+    document.getElementById("bank").value =
+        atm.bank_id || "";
+
+    // Governorate
+    document.getElementById("governorate").value =
+        atm.governorate || "";
+
+    // Status
+    document.getElementById("status").value =
+        atm.status || "available";
+
+    // Services
+    document.getElementById("withdrawal").checked =
+        Boolean(atm.withdrawal);
+
+    document.getElementById("deposit").checked =
+        Boolean(atm.deposit);
+
+    document.getElementById("currency_exchange").checked =
+        Boolean(atm.currency_exchange);
+
+    // Keep existing coordinates
+    document.getElementById("latitude").value =
+        atm.latitude ?? "";
+
+    document.getElementById("longitude").value =
+        atm.longitude ?? "";
+
+    // Show form
+    document.getElementById("atm-form").style.display =
+        "block";
+
+    // Mark form as editing
+    const form = document.getElementById("add-atm-form");
+
+    form.dataset.editingId = String(atmId);
+
+    // Change form title
+    document.getElementById("atm-form-title").textContent =
+        "Edit ATM";
+
+    // Change button text
+    document.getElementById("save-atm-btn").textContent =
+        "Save Changes";
+
+    // Close popup
+    marker.closePopup();
+
+}
+
+
+function updateATM(atmId, formData) {
+
+    const csrfToken = document.querySelector(
+        "[name=csrfmiddlewaretoken]"
+    ).value;
+
+    fetch(`/api/atms/${atmId}/`, {
+
+        method: "PATCH",
+
+        body: formData,
+
+        headers: {
+            "X-CSRFToken": csrfToken,
+            "Accept": "application/json"
+        },
+
+        credentials: "same-origin"
+
+    })
+
+    .then(async response => {
+
+        const responseText = await response.text();
+
+        let data = {};
+
+        try {
+            data = responseText
+                ? JSON.parse(responseText)
+                : {};
+        } catch (error) {
+            data = {
+                detail: responseText
+            };
+        }
+
+        if (!response.ok) {
+
+            console.error("ATM Update Error:", data);
+
+            throw new Error(
+                JSON.stringify(data)
+            );
+
+        }
+
+        return data;
+
+    })
+
+    .then(data => {
+
+        const marker = markers.find(function(marker) {
+            return String(marker.atmData.id) === String(atmId);
+        });
+
+        if (!marker) {
+            throw new Error("ATM marker not found.");
+        }
+
+        const atm = marker.atmData;
+
+        // Bank
+        atm.bank_id =
+            data.bank?.id ?? data.bank_id ?? atm.bank_id;
+
+        atm.bank_name =
+            data.bank?.name ?? data.bank_name ?? atm.bank_name;
+
+        // Location
+        atm.address =
+            data.address ?? atm.address;
+
+        atm.area =
+            data.area ?? atm.area;
+
+        atm.governorate =
+            data.governorate ?? atm.governorate;
+
+        atm.latitude =
+            data.latitude ?? Number(formData.get("latitude"));
+
+        atm.longitude =
+            data.longitude ?? Number(formData.get("longitude"));
+
+        // Status
+        atm.status =
+            data.status ?? atm.status;
+
+        // Services
+        atm.withdrawal =
+            data.withdrawal ?? atm.withdrawal;
+
+        atm.deposit =
+            data.deposit ?? atm.deposit;
+
+        atm.currency_exchange =
+            data.currency_exchange ?? atm.currency_exchange;
+
+        // Update marker position
+        marker.setLatLng([
+            Number(atm.latitude),
+            Number(atm.longitude)
+        ]);
+
+        // Update popup
+        marker.setPopupContent(
+            createPopup(atm)
+        );
+
+        // Reset form
+        const form = document.getElementById("add-atm-form");
+
+        form.reset();
+
+        // Hide form
+        document.getElementById("atm-form").style.display =
+            "none";
+
+        // Remove editing state
+        delete form.dataset.editingId;
+
+        // Restore button text
+        document.getElementById("save-atm-btn").textContent =
+            "Add ATM";
+
+        // Restore form title
+        document.getElementById("atm-form-title").textContent =
+            "Add New ATM";
+
+        alert("ATM updated successfully!");
+
+    })
+
+    .catch(error => {
+
+        console.error("ATM Update Failed:", error);
+
+        alert(
+            "ATM update failed. Check the browser console (F12) for details."
+        );
+
+    });
+
+}
+
+
+function deleteATM(atmId) {
+    const confirmed = confirm(
+        "Are you sure you want to delete this ATM?"
+    );
+
+    if (!confirmed) {
+        return;
+    }
+
+    
+
+    fetch(`/api/atms/${atmId}/`, {
+        method: "DELETE",
+        headers: {
+            "X-CSRFToken":
+                document.querySelector("[name=csrfmiddlewaretoken]").value
+        }
+    })
+    .then(response => {
+        if (!response.ok) {
+            throw new Error("Delete failed: " + response.status);
+        }
+
+        const index = markers.findIndex(function(marker) {
+            return marker.atmData.id === atmId;
+        });
+
+        if (index !== -1) {
+            map.removeLayer(markers[index]);
+            markers.splice(index, 1);
+        }
+
+        alert("ATM deleted successfully!");
+    })
+    .catch(error => {
+        console.error(error);
+        alert("Something went wrong while deleting the ATM.");
+    });
+}
+
+
+/* =========================
+   Add marker
+========================= */
+
+
+function addATMMarker(atm) {
+
+    const marker = L.marker([
+        atm.latitude,
+        atm.longitude
+    ]).addTo(map);
+
+    marker.atmData = atm;
+
+    // Create the existing ATM popup
+    let distanceKm = null;
+
+    if (userLocation) {
+        distanceKm = calculateDistance(
+            userLocation.latitude,
+            userLocation.longitude,
+            Number(atm.latitude),
+            Number(atm.longitude)
+        );
+    }
+
+    marker.bindPopup(createPopup(atm, distanceKm));
+
+    markers.push(marker);
+}
+
+
+/* =========================
+   Load markers
+========================= */
+
+console.log(
+    "ATMs loaded:",
+    existingATMs.length
+);
+
+console.log("ATM count:", existingATMs.length);
+
+console.log(
+    "Markers created:",
+    markers.length
+);
+
+/* =========================
+   Bank Filter
+========================= */
+
+/* =========================
+   Load Banks
+========================= */
+
+fetch("/api/banks/?format=json")
+    .then(response => {
+
+        if (!response.ok) {
+            throw new Error("Failed to load banks");
+        }
+
+        return response.json();
+
+    })
+    .then(data => {
+
+        data.forEach(function(bank) {
+
+            const option =
+                document.createElement("option");
+
+            option.value = bank.id;
+
+            option.textContent = bank.name;
+
+            bankSelect.appendChild(option);
+
+            const filterOption =
+                document.createElement("option");
+
+            filterOption.value = bank.id;
+
+            filterOption.textContent = bank.name;
+
+            bankFilter.appendChild(filterOption);
+
+        });
+
+    })
+    .catch(error => {
+
+        console.error(
+            "Failed to load banks:",
+            error
+        );
+
+    });
+
+/* =========================
+   Filters
+========================= */
+
+
+function applyFilters() {
+
+    // Remove previous nearest ATM marker
+    if (selectedMarker) {
+        map.removeLayer(selectedMarker);
+        selectedMarker = null;
+    }
+
+    // Remove previous ATM markers
+    markers.forEach(function(marker) {
+        map.removeLayer(marker);
+    });
+
+    markers = [];
+
+    // Do not display ATMs when no filter is selected
+
+    const bank = bankFilter.value;
+    const status = statusFilter.value;
+    const verification = verificationFilter.value;
+    const withdrawal = withdrawalFilter.checked;
+    const deposit = depositFilter.checked;
+    const currencyExchange = currencyExchangeFilter.checked;
+
+    // Check if at least one filter is active
+    const hasActiveFilter =
+        withdrawal ||
+        deposit ||
+        currencyExchange;
+
+    // Hide all ATM markers when no filter is selected
+    if (!hasActiveFilter) {
+        return;
+    }
+
+    // Wait until the customer's location is available
+    if (
+        currentUserLatitude === null ||
+        currentUserLongitude === null
+    ) {
+        return;
+    }
+
+    // Apply the selected filters
+    const filteredATMs = existingATMs.filter(function(atm) {
+        const latitude = Number(atm.latitude);
+        const longitude = Number(atm.longitude);
+
+        const hasValidLocation =
+            atm.latitude !== null &&
+            atm.longitude !== null &&
+            atm.latitude !== "" &&
+            atm.longitude !== "" &&
+            Number.isFinite(latitude) &&
+            Number.isFinite(longitude) &&
+            latitude >= -90 &&
+            latitude <= 90 &&
+            longitude >= -180 &&
+            longitude <= 180;
+
+        const matchesBank =
+            !bank ||
+            String(atm.bank_id) === String(bank);
+
+        const matchesStatus =
+            !status ||
+            atm.status === status;
+
+        
+        const matchesVerification =
+            verification === "" ||
+            (
+                verification === "verified" &&
+                atm.verification_status === "verified"
+            ) ||
+            (
+                verification === "unverified" &&
+                atm.verification_status === "unverified"
+            );
+
+
+        const matchesWithdrawal =
+            !withdrawal ||
+            Boolean(atm.withdrawal);
+
+        const matchesDeposit =
+            !deposit ||
+            Boolean(atm.deposit);
+
+        const matchesCurrencyExchange =
+            !currencyExchange ||
+            Boolean(atm.currency_exchange);
+
+        return (
+            hasValidLocation &&
+            matchesBank &&
+            matchesStatus &&
+            matchesVerification &&
+            matchesWithdrawal &&
+            matchesDeposit &&
+            matchesCurrencyExchange
+        );
+    });
+
+    // Sort matching ATMs by distance from the customer
+    filteredATMs.sort(function(a, b) {
+        const distanceA = calculateDistance(
+            currentUserLatitude,
+            currentUserLongitude,
+            Number(a.latitude),
+            Number(a.longitude)
+        );
+
+        const distanceB = calculateDistance(
+            currentUserLatitude,
+            currentUserLongitude,
+            Number(b.latitude),
+            Number(b.longitude)
+        );
+
+        return distanceA - distanceB;
+    });
+
+    // Display only the 10 nearest matching ATMs
+    filteredATMs.slice(0, 15).forEach(function(atm) {
+        addATMMarker(atm);
+    });
+}
+
+
+/* =========================
+   My Nearst ATM
+========================= */
+
+function findNearestATM() {
+
+    const hasActualLocation =
+        currentUserLatitude !== null &&
+        currentUserLongitude !== null &&
+        !isNaN(Number(currentUserLatitude)) &&
+        !isNaN(Number(currentUserLongitude));
+
+    const referenceLocation = hasActualLocation
+        ? L.latLng(
+            Number(currentUserLatitude),
+            Number(currentUserLongitude)
+        )
+        : L.latLng(
+            initialLocation[0],
+            initialLocation[1]
+        );
+
+    if (selectedMarker) {
+        map.removeLayer(selectedMarker);
+        selectedMarker = null;
+    }
+
+    markers.forEach(function(marker) {
+        map.removeLayer(marker);
+    });
+
+    markers = [];
+
+    const bank = bankFilter.value;
+    const status = statusFilter.value;
+    const verification = verificationFilter.value;
+
+    const withdrawal = withdrawalFilter.checked;
+    const deposit = depositFilter.checked;
+
+    const filteredATMs = existingATMs.filter(function(atm) {
+
+        const hasValidLocation =
+            atm.latitude !== null &&
+            atm.longitude !== null &&
+            atm.latitude !== "" &&
+            atm.longitude !== "" &&
+            !isNaN(Number(atm.latitude)) &&
+            !isNaN(Number(atm.longitude));
+
+        const matchesBank =
+            !bank ||
+            String(atm.bank_id) === String(bank);
+
+        const matchesStatus =
+            !status ||
+            atm.status === status;
+
+        const matchesVerification =
+            !verification ||
+            atm.verification_status === verification;
+
+        const matchesWithdrawal =
+            !withdrawal ||
+            Boolean(atm.withdrawal);
+
+        const matchesDeposit =
+            !deposit ||
+            Boolean(atm.deposit);
+
+        return (
+            hasValidLocation &&
+            matchesBank &&
+            matchesStatus &&
+            matchesVerification &&
+            matchesWithdrawal &&
+            matchesDeposit
+        );
+    });
+
+    if (filteredATMs.length === 0) {
+        alert("No ATM with a valid location was found.");
+        return;
+    }
+
+    const userLatLng = referenceLocation;
+
+    let nearestATM = null;
+    let nearestDistance = Infinity;
+
+    filteredATMs.forEach(function(atm) {
+
+        const atmLatLng = L.latLng(
+            Number(atm.latitude),
+            Number(atm.longitude)
+        );
+
+        const distance = map.distance(
+            userLatLng,
+            atmLatLng
+        );
+
+        if (distance < nearestDistance) {
+            nearestDistance = distance;
+            nearestATM = atm;
+        }
+    });
+
+    if (!nearestATM) {
+        alert("No ATM with a valid location was found.");
+        return;
+    }
+
+    addATMMarker(nearestATM);
+
+    const nearestMarker = markers[markers.length - 1];
+
+    nearestMarker.openPopup();
+
+    map.flyTo(
+        [
+            Number(nearestATM.latitude),
+            Number(nearestATM.longitude)
+        ],
+        16,
+        {
+            duration: 2
+        }
+    );
+}
+
+
+
+bankFilter.addEventListener(
+    "change",
+    applyFilters
+);
+
+statusFilter.addEventListener(
+    "change",
+    applyFilters
+);
+
+verificationFilter.addEventListener(
+    "change",
+    applyFilters
+);
+
+withdrawalFilter.addEventListener(
+    "change",
+    function() {
+
+        console.log(
+            "🔥 WITHDRAWAL CHANGED:",
+            withdrawalFilter.checked
+        );
+
+        applyFilters();
+
+    }
+);
+
+depositFilter.addEventListener(
+    "change",
+    applyFilters
+);
+
+
+currencyExchangeFilter.addEventListener(
+    "change",
+    applyFilters
+);
+
+
+
+/* =========================
+   Map Click
+========================= */
+map.on("click", async function (e) {
+
+    // Do nothing unless Add ATM mode is active.
+    if (!isAddingATM) {
+        return;
+    }
+
+    // Exit Add ATM mode after selecting a location.
+
+    const latitude = e.latlng.lat;
+    const longitude = e.latlng.lng;
+
+    // Continue with the existing code below...
+
+    /*
+    =========================
+    Remove previous selected marker
+    =========================
+    */
+
+    if (selectedLocationMarker) {
+        map.removeLayer(selectedLocationMarker);
+    }
+
+    /*
+    =========================
+    Create new Add ATM marker
+    =========================
+    */
+
+    selectedLocationMarker = L.marker(
+        [latitude, longitude],
+        {
+            icon: L.divIcon({
+                className: "add-atm-marker",
+                html: "➕",
+                iconSize: [40, 40],
+                iconAnchor: [20, 20]
+            })
+        }
+    ).addTo(map);
+
+    /*
+    =========================
+    Fill coordinates
+    =========================
+    */
+
+    document.getElementById("latitude").value =
+        latitude.toFixed(6);
+
+    document.getElementById("longitude").value =
+        longitude.toFixed(6);
+
+    /*
+    =========================
+    Show loading message
+    =========================
+    */
+
+    document.getElementById("location-message").textContent =
+        "📍 Detecting governorate...";
+
+    /*
+    =========================
+    Show Add ATM form
+    =========================
+    */
+
+    formContainer.style.display = "block";
+
+    document.getElementById(
+        "confirm-atm-location-btn"
+    ).disabled = false;
+
+    /*
+    =========================
+    Detect governorate
+    =========================
+    */
+
+    try {
+
+        const response = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json&zoom=10`
+        );
+
+        const data = await response.json();
+
+        const governorate =
+            data.address?.state || "";
+
+        /*
+        =========================
+        Fill governorate
+        =========================
+        */
+
+        document.getElementById("governorate").value =
+            governorate;
+
+        /*
+        =========================
+        Update location message
+        =========================
+        */
+
+        if (governorate) {
+
+            document.getElementById("location-message").textContent =
+                `📍 ${governorate} — Automatically detected`;
+
+        } else {
+
+            document.getElementById("location-message").textContent =
+                "⚠️ Governorate could not be detected.";
+
+        }
+
+    } catch (error) {
+
+        console.error(
+            "Governorate detection failed:",
+            error
+        );
+
+        document.getElementById("governorate").value = "";
+
+        document.getElementById("location-message").textContent =
+            "⚠️ Could not detect governorate.";
+
+    }
+
+});
+
+
+const confirmATMLocationButton =
+    document.getElementById("confirm-atm-location-btn");
+
+confirmATMLocationButton.addEventListener("click", function () {
+    if (!selectedLocationMarker) {
+        return;
+    }
+
+    isAddingATM = false;
+
+    addATMModeButton.textContent =
+        "➕ Add New ATM";
+
+    document.getElementById("location-message").textContent =
+        "✅ تم تأكيد الموقع. يمكنك مراجعة البيانات وحفظ الماكينة.";
+
+    confirmATMLocationButton.disabled = true;
+});
+
+
+
+/* =========================
+   Cancel
+========================= */
+
+cancelButton.addEventListener(
+    "click",
+    function() {
+
+        form.reset();
+
+        // Exit edit mode
+        delete form.dataset.editingId;
+
+        // Restore form title
+        document.getElementById("atm-form-title").textContent =
+            "Add ATM";
+
+        // Restore submit button
+        document.getElementById("save-atm-btn").textContent =
+            "Save ATM";
+
+        formContainer.style.display = "none";
+
+        // Remove selected marker, if any
+        if (selectedMarker) {
+            map.removeLayer(selectedMarker);
+            selectedMarker = null;
+        }
+
+        // Remove temporary Add ATM marker
+        if (selectedLocationMarker) {
+            map.removeLayer(selectedLocationMarker);
+            selectedLocationMarker = null;
+        }
+
+        // Exit Add ATM mode
+        isAddingATM = false;
+
+    }
+);
+
+/* =========================
+   Save ATM
+========================= */
+
+form.addEventListener(
+"submit",
+function(event) {
+
+    event.preventDefault();
+
+    const editingId =
+        form.dataset.editingId;
+
+    /*
+    =========================
+    Edit Existing ATM
+    =========================
+    */
+
+    if (editingId) {
+
+        const formData =
+            new FormData(form);
+
+        updateATM(
+            editingId,
+            formData
+        );
+
+        return;
+
+    }
+
+    /*
+    =========================
+    Add New ATM
+    =========================
+    */
+
+    const formData =
+        new FormData(form);
+
+    fetch(
+        "{% url 'add_atm' %}",
+        {
+            method: "POST",
+
+            body: formData,
+
+            headers: {
+                "X-CSRFToken":
+                    document.querySelector(
+                        "[name=csrfmiddlewaretoken]"
+                    ).value
+            }
+        }
+    )
+
+    .then(response => {
+
+        if (!response.ok) {
+
+            throw new Error(
+                "Server error: " +
+                response.status
+            );
+
+        }
+
+        return response.json();
+
+    })
+
+    .then(data => {
+
+        if (!data.success) {
+
+            alert(data.error);
+
+            return;
+
+        }
+
+        /*
+        =========================
+        Create ATM Object
+        =========================
+        */
+
+        const atm = {
+
+            id: data.id,
+
+            bank_id:
+                data.bank.id,
+
+            bank_name:
+                data.bank.name,
+
+            address:
+                data.address || "",
+
+            latitude:
+                data.latitude,
+
+            longitude:
+                data.longitude,
+
+            status:
+                data.status,
+
+            withdrawal:
+                Boolean(data.withdrawal),
+
+            deposit:
+                Boolean(data.deposit),
+
+            currency_exchange:
+                Boolean(data.currency_exchange),    
+
+            verification_status: data.verification_status,
+
+            source:
+                data.source || ""
+
+        };
+
+        /*
+        =========================
+        Add Marker
+        =========================
+        */
+
+        addATMMarker(atm);
+
+        /*
+        =========================
+        Remove Selected Marker
+        =========================
+        */
+
+        if (selectedMarker) {
+
+            map.removeLayer(
+                selectedMarker
+            );
+
+            selectedMarker = null;
+
+        }
+
+        /*
+        =========================
+        Reset Form
+        =========================
+        */
+
+        form.reset();
+
+        /*
+        Remove Edit Mode
+        */
+
+        delete form.dataset.editingId;
+
+        /*
+        Hide Form
+        */
+
+        formContainer.style.display =
+            "none";
+
+        alert(
+            "ATM added successfully!"
+        );
+
+    })
+
+    .catch(error => {
+
+        console.error(error);
+
+        alert(
+            "Something went wrong."
+        );
+
+    });
+
+}
+
+);
+
+
+/* =========================
+   My Location
+========================= */
+
+const locateButton = document.getElementById("locate-btn");
+
+let locationWatchId = null;
+
+function locateUser() {
+
+    if (!navigator.geolocation) {
+        alert("Geolocation is not supported by your browser.");
+        return;
+    }
+
+    // Stop previous location watcher
+    if (locationWatchId !== null) {
+        navigator.geolocation.clearWatch(locationWatchId);
+    }
+
+    locationWatchId = navigator.geolocation.watchPosition(
+
+        function(position) {
+
+            const latitude = position.coords.latitude;
+            const longitude = position.coords.longitude;
+            currentUserLatitude = latitude;
+            currentUserLongitude = longitude;
+
+            console.log(
+                "Current location:",
+                latitude,
+                longitude
+            );
+
+            userLocation = {
+                latitude: latitude,
+                longitude: longitude
+            };
+
+            // Remove previous user marker
+            if (userLocationMarker) {
+                map.removeLayer(userLocationMarker);
+            }
+
+            // Create new user location marker
+            // Create custom user location marker
+        // Create custom user location marker
+        const userLocationIcon = L.divIcon({
+            className: "user-location-marker",
+            html: `
+                <div class="user-location-pin">
+                    📍
+                </div>
+            `,
+            iconSize: [40, 40],
+            iconAnchor: [20, 40]
+        });
+
+        userLocationMarker = L.marker(
+            [latitude, longitude],
+            {
+                icon: userLocationIcon
+            }
+        )
+        .addTo(map)
+
+            // Move map to current location
+            map.setView(
+                [latitude, longitude],
+                15,
+                { animate: true }
+            );
+        },
+
+        function(error) {
+
+            console.error(
+                "Geolocation error:",
+                error
+            );
+
+            if (error.code === 1) {
+
+                alert(
+                    "Please allow location access to show your position."
+                );
+
+            } else if (error.code === 2) {
+
+                alert(
+                    "Your location could not be determined."
+                );
+
+            } else if (error.code === 3) {
+
+                alert(
+                    "Location request timed out."
+                );
+            }
+        },
+
+        {
+            enableHighAccuracy: true,
+            timeout: 15000,
+            maximumAge: 0
+        }
+    );
+}
+
+// My Location button
+locateButton.addEventListener(
+    "click",
+    locateUser
+);
+
+
+/* =========================
+   Check Pending Feedback
+========================= */
+
+async function checkPendingFeedback() {
+
+    try {
+
+        const response = await fetch(
+            "/api/visits/pending-feedback/",
+            {
+                method: "GET",
+                credentials: "same-origin"
+            }
+        );
+
+        if (!response.ok) {
+            console.error(
+                "Could not load pending feedback:",
+                response.status
+            );
+            return;
+        }
+
+        const visits = await response.json();
+
+        if (!visits.length) {
+            return;
+        }
+
+        const visit = visits[0];
+
+        alert(
+            `You have pending feedback for ATM #${visit.atm}.`
+        );
+
+    } catch (error) {
+
+        console.error(
+            "Pending feedback error:",
+            error
+        );
+
+    }
+}
+
+checkPendingFeedback();
+
+// Automatically locate user after page loads
+setTimeout(function() {
+    locateUser();
+}, 1000);
+
+</script>
+
+{% endblock %}

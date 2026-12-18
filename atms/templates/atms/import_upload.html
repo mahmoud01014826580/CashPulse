@@ -1,0 +1,24 @@
+
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+
+<h1>Upload ATM Data</h1>
+
+<p>
+    Upload an OpenStreetMap GeoJSON file to prepare ATM records for review.
+</p>
+
+<form method="post" enctype="multipart/form-data">
+
+    {% csrf_token %}
+
+    {{ form.as_p }}
+
+    <button type="submit" class="default">
+        Upload File
+    </button>
+
+</form>
+
+{% endblock %}
