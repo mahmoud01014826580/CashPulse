@@ -104,10 +104,16 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
+DATABASE_PATH = (
+    BASE_DIR / "data" / "db.sqlite3"
+    if os.environ.get("RAILWAY_ENVIRONMENT")
+    else BASE_DIR / "db.sqlite3"
+)
+
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'data' / 'db.sqlite3',
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": DATABASE_PATH,
     }
 }
 
@@ -153,8 +159,12 @@ STATIC_URL = 'static/'
 
 # Uploaded files
 MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
 
+MEDIA_ROOT = (
+    BASE_DIR / "data" / "media"
+    if os.environ.get("RAILWAY_ENVIRONMENT")
+    else BASE_DIR / "media"
+)
 
 AUTH_USER_MODEL = "accounts.User"
 LOGIN_REDIRECT_URL = "/accounts/profile/"
