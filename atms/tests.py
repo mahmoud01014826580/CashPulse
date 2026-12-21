@@ -1,10 +1,28 @@
+
 from django.test import TestCase
+from django.db import IntegrityError
+from django.urls import reverse
 from django.contrib.auth import get_user_model
 
-from atms.models import ATM, Bank
-from django.db import IntegrityError
+from rest_framework.test import APIClient
+from rest_framework import status
+
+from atms.models import (
+    ATM,
+    Bank,
+    ATMReport,
+    ATMCustomerFeedback,
+    ATMChangeLog,
+)
+
+from atms.services.report_approval import (
+    get_confirmed_value,
+    apply_confirmed_values,
+)
+
 
 User = get_user_model()
+
 
 class ATMVerificationTest(TestCase):
 
@@ -32,9 +50,7 @@ class ATMVerificationTest(TestCase):
         )
 
     def test_user_can_verify_atm(self):
-        count = self.atm.add_verification(
-            self.user_b
-        )
+        count = self.atm.add_verification(self.user_b)
 
         self.assertEqual(count, 1)
 
@@ -55,6 +71,7 @@ class ATMVerificationTest(TestCase):
             self.atm.verifications.create(
                 user=self.user_b
             )
+
     def test_atm_becomes_verified_after_two_confirmations(self):
         user_c = User.objects.create_user(
             username="user_c",
@@ -74,6 +91,482 @@ class ATMVerificationTest(TestCase):
             "verified",
         )
 
-        self.assertIsNotNone(
-            self.atm.verified_at,
+        self.assertIsNotNone(self.atm.verified_at)
+
+
+class ATMDetailPermissionTest(TestCase):
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="normal_user",
+            password="testpass123",
+        )
+
+        self.admin = User.objects.create_user(
+            username="admin_user",
+            password="testpass123",
+            is_staff=True,
+        )
+
+        self.bank = Bank.objects.create(
+            name="Permission Test Bank",
+            code="PERMISSION_TEST",
+        )
+
+        self.atm = ATM.objects.create(
+            bank=self.bank,
+            latitude=30.585458,
+            longitude=32.262538,
+            created_by=self.user,
+        )
+
+        self.client = APIClient()
+
+        self.url = reverse(
+            "atm-detail",
+            kwargs={"pk": self.atm.pk},
+        )
+
+    def test_anonymous_user_can_view_atm(self):
+        response = self.client.get(self.url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+    def test_normal_user_cannot_update_atm(self):
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.patch(
+            self.url,
+            {"address": "Updated Address"},
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_normal_user_cannot_delete_atm(self):
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.delete(self.url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_admin_can_update_atm(self):
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.patch(
+            self.url,
+            {"address": "Updated Address"},
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+    def test_admin_can_delete_atm(self):
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.delete(self.url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_204_NO_CONTENT,
+        )
+
+        self.assertFalse(
+            ATM.objects.filter(pk=self.atm.pk).exists()
+        )
+
+
+class ATMReportApprovalTest(TestCase):
+
+    def setUp(self):
+        self.user_a = User.objects.create_user(
+            username="report_user_a",
+            password="testpass123",
+        )
+
+        self.user_b = User.objects.create_user(
+            username="report_user_b",
+            password="testpass123",
+        )
+
+        self.bank = Bank.objects.create(
+            name="Approval Test Bank",
+            code="APPROVAL_TEST",
+        )
+
+        self.atm = ATM.objects.create(
+            bank=self.bank,
+            latitude=30.585458,
+            longitude=32.262538,
+            created_by=self.user_a,
+        )
+
+    def test_two_users_agree_on_busy_status(self):
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=self.user_a,
+            location_status="present",
+            status="busy",
+        )
+
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=self.user_b,
+            location_status="present",
+            status="busy",
+        )
+
+        changed_fields = apply_confirmed_values(self.atm)
+
+        self.atm.refresh_from_db()
+
+        self.assertEqual(self.atm.status, "busy")
+        self.assertEqual(len(changed_fields), 1)
+
+        self.assertEqual(
+            changed_fields[0]["field"],
+            "status",
+        )
+
+        self.assertEqual(
+            changed_fields[0]["changed_by"],
+            self.user_b,
+        )
+
+        self.assertTrue(
+            ATMChangeLog.objects.filter(
+                atm=self.atm,
+                field="status",
+                old_value="unknown",
+                new_value="busy",
+                changed_by=self.user_b,
+                change_source="community_consensus",
+            ).exists()
+        )
+
+    def test_different_status_reports_are_not_approved(self):
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=self.user_a,
+            location_status="present",
+            status="busy",
+        )
+
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=self.user_b,
+            location_status="present",
+            status="available",
+        )
+
+        confirmed_value, confirming_report = get_confirmed_value(
+            self.atm,
+            "status",
+        )
+
+        self.assertIsNone(confirmed_value)
+        self.assertIsNone(confirming_report)
+
+        self.atm.refresh_from_db()
+
+        self.assertEqual(self.atm.status, "unknown")
+
+    def test_same_user_cannot_confirm_twice(self):
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=self.user_a,
+            location_status="present",
+            status="busy",
+        )
+
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=self.user_a,
+            location_status="present",
+            status="busy",
+        )
+
+        confirmed_value, confirming_report = get_confirmed_value(
+            self.atm,
+            "status",
+        )
+
+        self.assertIsNone(confirmed_value)
+        self.assertIsNone(confirming_report)
+
+        self.atm.refresh_from_db()
+
+        self.assertEqual(self.atm.status, "unknown")
+
+    def test_reports_from_different_models_are_combined(self):
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=self.user_a,
+            location_status="present",
+            status="busy",
+        )
+
+        ATMCustomerFeedback.objects.create(
+            atm=self.atm,
+            reported_by=self.user_b,
+            location_status="present",
+            status="busy",
+        )
+
+        confirmed_value, confirming_report = get_confirmed_value(
+            self.atm,
+            "status",
+        )
+
+        self.assertEqual(confirmed_value, "busy")
+
+        self.assertEqual(
+            confirming_report.reported_by_id,
+            self.user_b.pk,
+        )
+
+    def test_anonymous_report_does_not_break_confirmation_sequence(self):
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=self.user_a,
+            location_status="present",
+            status="busy",
+        )
+
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=None,
+            location_status="present",
+            status="available",
+        )
+
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=self.user_b,
+            location_status="present",
+            status="busy",
+        )
+
+        confirmed_value, confirming_report = get_confirmed_value(
+            self.atm,
+            "status",
+        )
+
+        self.assertEqual(confirmed_value, "busy")
+
+        self.assertEqual(
+            confirming_report.reported_by_id,
+            self.user_b.pk,
+        )
+
+        self.assertEqual(
+            ATMReport.objects.filter(
+                atm=self.atm,
+                reported_by__isnull=True,
+            ).count(),
+            1,
+        )
+
+    def test_null_service_report_does_not_break_confirmation_sequence(self):
+        user_c = User.objects.create_user(
+            username="report_user_c",
+            password="testpass123",
+        )
+
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=self.user_a,
+            location_status="present",
+            withdrawal_available=True,
+        )
+
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=self.user_b,
+            location_status="present",
+            withdrawal_available=None,
+        )
+
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=user_c,
+            location_status="present",
+            withdrawal_available=True,
+        )
+
+        confirmed_value, confirming_report = get_confirmed_value(
+            self.atm,
+            "withdrawal",
+        )
+
+        self.assertIs(confirmed_value, True)
+
+        self.assertEqual(
+            confirming_report.reported_by_id,
+            user_c.pk,
+        )
+
+    def test_not_found_report_does_not_break_confirmation_sequence(self):
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=self.user_a,
+            location_status="present",
+            status="busy",
+        )
+
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=self.user_b,
+            location_status="not_found",
+            status="available",
+        )
+
+        user_c = User.objects.create_user(
+            username="report_user_c",
+            password="testpass123",
+        )
+
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=user_c,
+            location_status="present",
+            status="busy",
+        )
+
+        confirmed_value, confirming_report = get_confirmed_value(
+            self.atm,
+            "status",
+        )
+
+        self.assertEqual(confirmed_value, "busy")
+
+        self.assertEqual(
+            confirming_report.reported_by_id,
+            user_c.pk,
+        )
+
+    def test_status_and_services_are_approved_independently(self):
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=self.user_a,
+            location_status="present",
+            status="busy",
+            withdrawal_available=True,
+        )
+
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=self.user_b,
+            location_status="present",
+            status="busy",
+            withdrawal_available=False,
+        )
+
+        apply_confirmed_values(self.atm)
+
+        self.atm.refresh_from_db()
+
+        self.assertEqual(self.atm.status, "busy")
+        self.assertIsNone(self.atm.withdrawal)
+
+    def test_third_report_resolves_previous_disagreement(self):
+        user_c = User.objects.create_user(
+            username="report_user_c",
+            password="testpass123",
+        )
+
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=self.user_a,
+            location_status="present",
+            status="busy",
+        )
+
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=self.user_b,
+            location_status="present",
+            status="available",
+        )
+
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=user_c,
+            location_status="present",
+            status="available",
+        )
+
+        changed_fields = apply_confirmed_values(self.atm)
+
+        self.atm.refresh_from_db()
+
+        self.assertEqual(self.atm.status, "available")
+        self.assertEqual(len(changed_fields), 1)
+
+        self.assertEqual(
+            changed_fields[0]["changed_by"],
+            user_c,
+        )
+
+    def test_user_can_participate_in_multiple_consensus_decisions(self):
+        user_c = User.objects.create_user(
+            username="report_user_c",
+            password="testpass123",
+        )
+
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=self.user_a,
+            location_status="present",
+            status="busy",
+        )
+
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=self.user_b,
+            location_status="present",
+            status="busy",
+        )
+
+        apply_confirmed_values(self.atm)
+        self.atm.refresh_from_db()
+
+        self.assertEqual(self.atm.status, "busy")
+
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=self.user_a,
+            location_status="present",
+            status="available",
+        )
+
+        ATMReport.objects.create(
+            atm=self.atm,
+            reported_by=user_c,
+            location_status="present",
+            status="available",
+        )
+
+        apply_confirmed_values(self.atm)
+        self.atm.refresh_from_db()
+
+        self.assertEqual(self.atm.status, "available")
+
+        self.assertTrue(
+            ATMChangeLog.objects.filter(
+                atm=self.atm,
+                field="status",
+                new_value="available",
+                changed_by=user_c,
+            ).exists()
         )

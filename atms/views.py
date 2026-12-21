@@ -5,6 +5,7 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from .forms import ATMImportUploadForm
+from .permissions import IsAdminOrReadOnly
 from .services.osm_import import create_import_records
 from atms.services.osm_import import approve_import_records
 from django.contrib.auth.decorators import login_required
@@ -12,7 +13,7 @@ from django.http import JsonResponse
 from django.db import transaction
 from django.shortcuts import redirect , get_object_or_404 , render
 from django.utils import timezone
-from rest_framework import generics , status 
+from rest_framework import generics , status
 from rest_framework.response import Response
 from rest_framework.permissions import (
     IsAdminUser,
@@ -26,7 +27,7 @@ from .models import (
     ATMVisit,
     ATMReport,
     ATMSubmission,
-    ATMImportBatch, 
+    ATMImportBatch,
     ATMImportRecord,
     ATMCustomerFeedback,
 )
@@ -82,6 +83,7 @@ class ATMListCreateAPIView(generics.ListCreateAPIView):
 
     permission_classes = [IsAuthenticatedOrReadOnly]
 
+
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
 
@@ -89,8 +91,7 @@ class ATMListCreateAPIView(generics.ListCreateAPIView):
 class ATMDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
     queryset = ATM.objects.select_related("bank").all()
     serializer_class = ATMSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
-
+    permission_classes = [IsAdminOrReadOnly]
 
 class ATMVerificationAPIView(generics.GenericAPIView):
     serializer_class = ATMSerializer
@@ -754,7 +755,7 @@ def add_atm(request):
                 atm.deposit,
 
             "currency_exchange":
-                atm.currency_exchange,    
+                atm.currency_exchange,
 
             "status":
                 atm.status,

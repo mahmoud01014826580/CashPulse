@@ -258,7 +258,7 @@ CashPulse - ATM Map
 
         <div class="form-buttons">
 
-            
+
             <button
                 type="button"
                 id="confirm-atm-location-btn"
@@ -334,7 +334,8 @@ CashPulse - ATM Map
 
 #add-atm-mode-btn {
     position: absolute;
-    bottom: 20px;
+    bottom: auto;
+    top: 16px;
     right: 20px;
     z-index: 1000;
 
@@ -723,9 +724,14 @@ const initialZoom = selectedConfig
     ? selectedConfig.zoom
     : 10;
 
+const egyptBounds = L.latLngBounds(
+    [21.5, 24.5],
+    [31.8, 36.9]
+);
+
 const map = L.map("map").setView(
-    initialLocation,
-    initialZoom
+    [26.8, 30.8],
+    6
 );
 
 let isAddingATM = false;
@@ -754,7 +760,6 @@ if (addATMModeButton) {
     console.error("Add ATM button was not found.");
 }
 
-
 async function detectGovernorate(latitude, longitude) {
 
     const governorateInput =
@@ -763,10 +768,14 @@ async function detectGovernorate(latitude, longitude) {
     const locationMessage =
         document.getElementById("location-message");
 
-    governorateInput.value = "";
+    if (governorateInput) {
+        governorateInput.value = "";
+    }
 
-    locationMessage.textContent =
-        "🔍 Detecting governorate...";
+    if (locationMessage) {
+        locationMessage.textContent =
+            "🔍 Detecting governorate...";
+    }
 
     try {
 
@@ -779,81 +788,95 @@ async function detectGovernorate(latitude, longitude) {
             "&addressdetails=1" +
             "&accept-language=en";
 
-        console.log(
-            "Reverse geocoding URL:",
-            url
-        );
-
-        const response =
-            await fetch(url);
+        const response = await fetch(url);
 
         if (!response.ok) {
-
             throw new Error(
                 "Reverse geocoding failed: " +
                 response.status
             );
         }
 
-        const data =
-            await response.json();
+        const data = await response.json();
 
-        console.log(
-            "Reverse geocoding response:",
-            data
-        );
+        const address = data.address || {};
+
+        const detectedName =
+            address.state ||
+            address.state_district ||
+            "";
+
+        const normalizedName = detectedName
+            .replace(/\s+Governorate$/i, "")
+            .trim()
+            .toLowerCase();
 
         const governorateMap = {
-            "Cairo": "cairo",
-            "Alexandria": "alexandria",
-            "Port Said": "port_said",
-            "Suez": "suez",
-            "Damietta": "damietta",
-            "Dakahlia": "dakahlia",
-            "Sharqia": "sharqia",
-            "Qalyubia": "qalyubia",
-            "Kafr El Sheikh": "kafr_el_sheikh",
-            "Gharbia": "gharbia",
-            "Monufia": "monufia",
-            "Beheira": "beheira",
-            "Ismailia": "ismailia",
-            "Giza": "giza",
-            "Beni Suef": "beni_suef",
-            "Fayoum": "fayoum",
-            "Minya": "minya",
-            "Assiut": "assiut",
-            "Sohag": "sohag",
-            "Qena": "qena",
-            "Luxor": "luxor",
-            "Aswan": "aswan",
-            "Red Sea": "red_sea",
-            "New Valley": "new_valley",
-            "Matrouh": "matrouh",
-            "North Sinai": "north_sinai",
-            "South Sinai": "south_sinai"
+            "cairo": "cairo",
+            "alexandria": "alexandria",
+            "port said": "port_said",
+            "suez": "suez",
+            "damietta": "damietta",
+            "dakahlia": "dakahlia",
+            "sharqia": "sharqia",
+            "qalyubia": "qalyubia",
+            "kafr el sheikh": "kafr_el_sheikh",
+            "gharbia": "gharbia",
+            "monufia": "monufia",
+            "beheira": "beheira",
+            "ismailia": "ismailia",
+            "giza": "giza",
+            "beni suef": "beni_suef",
+            "fayoum": "fayoum",
+            "minya": "minya",
+            "assiut": "assiut",
+            "sohag": "sohag",
+            "qena": "qena",
+            "luxor": "luxor",
+            "aswan": "aswan",
+            "red sea": "red_sea",
+            "new valley": "new_valley",
+            "matrouh": "matrouh",
+            "north sinai": "north_sinai",
+            "south sinai": "south_sinai"
         };
 
-        const governorateValue =
-            governorateMap[governorate];
+        const governorateKey =
+            governorateMap[normalizedName];
+
+        if (
+            !governorateKey ||
+            !governorates[governorateKey]
+        ) {
+
+            if (locationMessage) {
+                locationMessage.textContent =
+                    "⚠️ Governorate could not be detected.";
+            }
+
+            console.log(
+                "Unknown governorate:",
+                detectedName
+            );
+
+            return null;
+        }
+
+        if (governorateInput) {
+            governorateInput.value = governorateKey;
+        }
+
+        if (locationMessage) {
+            locationMessage.textContent =
+                "✅ Governorate detected automatically.";
+        }
 
         console.log(
             "Detected governorate:",
-            governorate
+            governorateKey
         );
 
-        if (!governorate) {
-
-            locationMessage.textContent =
-                "⚠️ Governorate could not be detected.";
-
-            return;
-        }
-
-        governorateInput.value =
-            governorate;
-
-        locationMessage.textContent =
-            "✅ Governorate detected automatically.";
+        return governorates[governorateKey];
 
     } catch (error) {
 
@@ -862,42 +885,16 @@ async function detectGovernorate(latitude, longitude) {
             error
         );
 
-        locationMessage.textContent =
-            "⚠️ Could not detect governorate.";
+        if (locationMessage) {
+            locationMessage.textContent =
+                "⚠️ Could not detect governorate.";
+        }
+
+        return null;
     }
 }
 
 
-
-
-if (governorates[selectedGovernorate]) {
-
-    setTimeout(function () {
-
-        map.panTo(initialLocation, {
-            animate: true,
-            duration: 5
-        });
-
-        setTimeout(function () {
-
-        },1200);
-
-    }, 500);
-
-}
-
-setTimeout(function() {
-
-    map.panTo(
-        initialLocation,
-        {
-            animate: true,
-            duration: 1
-        }
-    );
-
-}, 500);
 
 L.tileLayer(
     "https://tile.openstreetmap.de/{z}/{x}/{y}.png",
@@ -912,7 +909,7 @@ L.tileLayer(
 
 const formContainer =
     document.getElementById("atm-form");
-formContainer.style.display = "none";    
+formContainer.style.display = "none";
 
 const form =
     document.getElementById("add-atm-form");
@@ -924,7 +921,7 @@ const bankFilter =
     document.getElementById("bank-filter");
 
 const statusFilter =
-    document.getElementById("status-filter");    
+    document.getElementById("status-filter");
 
 const withdrawalFilter =
     document.getElementById("withdrawal-filter");
@@ -936,7 +933,7 @@ const currencyExchangeFilter =
     document.getElementById("currency-exchange-filter");
 
 const verificationFilter =
-    document.getElementById("verification-filter");    
+    document.getElementById("verification-filter");
 
 const bankSelect =
     document.getElementById("bank");
@@ -944,7 +941,7 @@ const bankSelect =
 const findNearestButton =
     document.getElementById("find-nearest-btn");
 
-   
+
     console.log(
         "Withdrawal filter checked:",
         withdrawalFilter.checked
@@ -953,7 +950,7 @@ const findNearestButton =
     console.log(
         "Deposit filter checked:",
         depositFilter.checked
-    );    
+    );
 
     console.log(
         "INITIAL WITHDRAWAL CHECKED:",
@@ -1368,7 +1365,7 @@ function createPopup(atm, distanceKm = null) {
             </div>
         `;
     }
-        
+
 
 
     const serviceReportsInfo = `
@@ -1449,7 +1446,7 @@ function createPopup(atm, distanceKm = null) {
         `;
     }
 
-    
+
     return `
         <div>
             <div style="
@@ -1481,7 +1478,7 @@ function createPopup(atm, distanceKm = null) {
                     : ""
             }
 
-            
+
 
             ${actions}
         </div>
@@ -1513,46 +1510,37 @@ function getCookie(name) {
 }
 
 
-async function navigateToATM(atmId, latitude, longitude) {
+function navigateToATM(atmId, latitude, longitude) {
+
     const url =
         `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}`;
 
-    const mapsWindow = window.open("about:blank", "_blank");
+    // Open Google Maps immediately after the user's click.
+    window.location.href = url;
 
-    try {
-        const response = await fetch(`/api/atms/${atmId}/visit/`, {
-            method: "POST",
-            headers: {
-                "X-CSRFToken": getCookie("csrftoken"),
-            },
-            credentials: "same-origin",
-        });
-
-        const data = await response.json();
+    // Register the ATM visit in the background.
+    fetch(`/api/atms/${atmId}/visit/`, {
+        method: "POST",
+        headers: {
+            "X-CSRFToken": getCookie("csrftoken"),
+        },
+        credentials: "same-origin",
+        keepalive: true,
+    }).then(response => {
 
         if (!response.ok) {
-            throw new Error(
-                data.error || data.detail || "Could not register ATM visit."
+            console.error(
+                "Could not register ATM visit:",
+                response.status
             );
         }
 
-        if (mapsWindow) {
-            mapsWindow.location.href = url;
-        } else {
-            window.location.href = url;
-        }
+    }).catch(error => {
 
-    } catch (error) {
         console.error("ATM visit error:", error);
 
-        if (mapsWindow) {
-            mapsWindow.close();
-        }
-
-        alert("تعذر تسجيل الزيارة. من فضلك حاول مرة أخرى.");
-    }
+    });
 }
-
 
 
 
@@ -1874,7 +1862,7 @@ function deleteATM(atmId) {
         return;
     }
 
-    
+
 
     fetch(`/api/atms/${atmId}/`, {
         method: "DELETE",
@@ -2079,7 +2067,7 @@ function applyFilters() {
             !status ||
             atm.status === status;
 
-        
+
         const matchesVerification =
             verification === "" ||
             (
@@ -2635,7 +2623,7 @@ function(event) {
                 Boolean(data.deposit),
 
             currency_exchange:
-                Boolean(data.currency_exchange),    
+                Boolean(data.currency_exchange),
 
             verification_status: data.verification_status,
 
@@ -2717,27 +2705,36 @@ function(event) {
 const locateButton = document.getElementById("locate-btn");
 
 let locationWatchId = null;
+let initialLocationSequenceStarted = false;
 
-function locateUser() {
+
+function locateUser(isManual = false) {
 
     if (!navigator.geolocation) {
         alert("Geolocation is not supported by your browser.");
         return;
     }
 
-    // Stop previous location watcher
     if (locationWatchId !== null) {
         navigator.geolocation.clearWatch(locationWatchId);
     }
 
+    let shouldCenterOnNextFix = isManual;
+
     locationWatchId = navigator.geolocation.watchPosition(
 
-        function(position) {
+        async function(position) {
 
             const latitude = position.coords.latitude;
             const longitude = position.coords.longitude;
+
             currentUserLatitude = latitude;
             currentUserLongitude = longitude;
+
+            userLocation = {
+                latitude: latitude,
+                longitude: longitude
+            };
 
             console.log(
                 "Current location:",
@@ -2745,44 +2742,138 @@ function locateUser() {
                 longitude
             );
 
-            userLocation = {
-                latitude: latitude,
-                longitude: longitude
-            };
-
-            // Remove previous user marker
-            if (userLocationMarker) {
-                map.removeLayer(userLocationMarker);
+            if (typeof applyFilters === "function") {
+                applyFilters();
             }
 
-            // Create new user location marker
-            // Create custom user location marker
-        // Create custom user location marker
-        const userLocationIcon = L.divIcon({
-            className: "user-location-marker",
-            html: `
-                <div class="user-location-pin">
-                    📍
-                </div>
-            `,
-            iconSize: [40, 40],
-            iconAnchor: [20, 40]
-        });
+            // Create user location icon
+            const userLocationIcon = L.divIcon({
+                className: "user-location-marker",
+                html: `
+                    <div class="user-location-pin">
+                        📍
+                    </div>
+                `,
+                iconSize: [40, 40],
+                iconAnchor: [20, 40]
+            });
 
-        userLocationMarker = L.marker(
-            [latitude, longitude],
-            {
-                icon: userLocationIcon
+            // Show or update user marker
+            function showUserMarker() {
+
+                if (userLocationMarker) {
+
+                    userLocationMarker.setLatLng([
+                        latitude,
+                        longitude
+                    ]);
+
+                } else {
+
+                    userLocationMarker = L.marker(
+                        [latitude, longitude],
+                        {
+                            icon: userLocationIcon
+                        }
+                    ).addTo(map);
+
+                }
             }
-        )
-        .addTo(map)
 
-            // Move map to current location
-            map.setView(
-                [latitude, longitude],
-                15,
-                { animate: true }
-            );
+            // Manual My Location button
+            if (shouldCenterOnNextFix) {
+
+                shouldCenterOnNextFix = false;
+                initialLocationSequenceStarted = true;
+
+                showUserMarker();
+
+                map.flyTo(
+                    [latitude, longitude],
+                    15,
+                    {
+                        duration: 2
+                    }
+                );
+
+                return;
+            }
+
+
+            // Initial automatic location sequence
+            if (!initialLocationSequenceStarted) {
+
+                initialLocationSequenceStarted = true;
+
+                // Hide any existing user marker
+                if (userLocationMarker) {
+                    map.removeLayer(userLocationMarker);
+                    userLocationMarker = null;
+                }
+
+                const governorateConfig =
+                    await detectGovernorate(
+                        latitude,
+                        longitude
+                    );
+
+                if (
+                    governorateConfig &&
+                    governorateConfig.center
+                ) {
+
+                    // Step 1: Move camera to governorate
+                    map.flyTo(
+                        governorateConfig.center,
+                        governorateConfig.zoom,
+                        {
+                            duration: 8
+                        }
+                    );
+
+                    // Step 2: Wait until camera reaches governorate
+                    map.once("moveend", function() {
+
+                        // Step 3: Show user marker
+                        userLocationMarker = L.marker(
+                            [latitude, longitude],
+                            {
+                                icon: userLocationIcon
+                            }
+                        ).addTo(map);
+
+                        // Step 4: Zoom to actual user location
+                        map.flyTo(
+                            [latitude, longitude],
+                            15,
+                            {
+                                duration: 2
+                            }
+                        );
+
+                    });
+
+                } else {
+
+                    // Fallback if governorate detection fails
+                    userLocationMarker = L.marker(
+                        [latitude, longitude],
+                        {
+                            icon: userLocationIcon
+                        }
+                    ).addTo(map);
+
+                    map.flyTo(
+                        [latitude, longitude],
+                        15,
+                        {
+                            duration: 2
+                        }
+                    );
+                }
+            }
+
+
         },
 
         function(error) {
@@ -2809,6 +2900,7 @@ function locateUser() {
                 alert(
                     "Location request timed out."
                 );
+
             }
         },
 
@@ -2820,10 +2912,13 @@ function locateUser() {
     );
 }
 
+
 // My Location button
 locateButton.addEventListener(
     "click",
-    locateUser
+    function() {
+        locateUser(true);
+    }
 );
 
 
@@ -2878,7 +2973,7 @@ checkPendingFeedback();
 // Automatically locate user after page loads
 setTimeout(function() {
     locateUser();
-}, 1000);
+}, 2000);
 
 </script>
 
