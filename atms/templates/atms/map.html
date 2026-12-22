@@ -2650,7 +2650,16 @@ function(event) {
         }
 
         if (!data) {
-            throw new Error("The server returned an invalid response.");
+            console.error("Non-JSON server response:", {
+                status: response.status,
+                responseBody: responseText
+            });
+
+            throw new Error(
+                "HTTP " + response.status +
+                " - Server response: " +
+                responseText.substring(0, 500)
+            );
         }
 
         return data;
