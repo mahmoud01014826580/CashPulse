@@ -552,9 +552,23 @@ button {
 @media (max-width: 768px) {
 
     #atm-form {
-        margin: 12px 0;
+        position: static;
+        width: 100%;
+
+        margin: 0;
         padding: 16px;
+
+        max-height: none;
+        overflow: visible;
+        overscroll-behavior: auto;
+
+        border: 1px solid #ddd;
         border-radius: 12px;
+
+        background: #fff;
+        box-shadow: none;
+
+        box-sizing: border-box;
     }
 
     .services {
@@ -776,9 +790,11 @@ const egyptBounds = L.latLngBounds(
     [31.8, 36.9]
 );
 
-const map = L.map("map").setView(
+const map = L.map("map", {
+    zoomSnap: 0.25
+}).setView(
     [26.8, 30.8],
-    6
+    6.25
 );
 
 let isAddingATM = false;
@@ -2429,11 +2445,10 @@ if (window.matchMedia("(max-width: 768px)").matches) {
     setTimeout(() => {
         formContainer.scrollIntoView({
             behavior: "smooth",
-            block: "start"
+            block: "nearest"
         });
     }, 150);
 }
-
 
     document.getElementById(
         "confirm-atm-location-btn"
@@ -3059,7 +3074,7 @@ checkPendingFeedback();
 // Automatically locate user after page loads
 setTimeout(function() {
     locateUser();
-}, 2000);
+}, 1000);
 
 </script>
 
