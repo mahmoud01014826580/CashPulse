@@ -1,6 +1,5 @@
-
+from django.db.models import Q
 from django.db import transaction
-
 from atms.models import ATM, ATMReport, ATMCustomerFeedback
 
 
@@ -40,6 +39,19 @@ REPORT_FIELDS = {
 }
 
 
+def get_report_contributor_identity(report):
+
+    if report.reported_by_id is not None:
+        return ("user", report.reported_by_id)
+
+    if isinstance(report, ATMCustomerFeedback):
+        if report.visit_id and report.visit.visitor_id:
+            return ("visitor", str(report.visit.visitor_id))
+
+    return None
+
+
+
 def get_valid_reports(atm, field_name):
     config = REPORT_FIELDS[field_name]
     reports = []
@@ -48,9 +60,18 @@ def get_valid_reports(atm, field_name):
         queryset = report_model.objects.filter(
             atm=atm,
             location_status="present",
-            reported_by__isnull=False,
             **{f"{report_field}__isnull": False},
         )
+
+        if report_model is ATMReport:
+            queryset = queryset.filter(
+                reported_by__isnull=False
+            )
+        else:
+            queryset = queryset.filter(
+                Q(reported_by__isnull=False)
+                | Q(visit__visitor_id__isnull=False)
+            )
 
         ignored_values = config["ignored_values"] - {None}
 
@@ -68,17 +89,29 @@ def get_valid_reports(atm, field_name):
     return reports
 
 
+
 def get_confirmed_value(atm, field_name):
     reports = get_valid_reports(atm, field_name)
 
-    if len(reports) < 2:
+    # Keep only the latest report from each contributor.
+    latest_by_contributor = {}
+
+    for report in reports:
+        identity = get_report_contributor_identity(report)
+
+        if identity is not None:
+            latest_by_contributor[identity] = report
+
+    unique_reports = sorted(
+        latest_by_contributor.values(),
+        key=lambda report: (report.created_at, report.pk),
+    )
+
+    if len(unique_reports) < 2:
         return None, None
 
-    first_report = reports[-2]
-    second_report = reports[-1]
-
-    if first_report.reported_by_id == second_report.reported_by_id:
-        return None, None
+    first_report = unique_reports[-2]
+    second_report = unique_reports[-1]
 
     config = REPORT_FIELDS[field_name]
 
@@ -92,6 +125,7 @@ def get_confirmed_value(atm, field_name):
         return None, None
 
     return second_value, second_report
+
 
 
 @transaction.atomic

@@ -289,6 +289,150 @@ CashPulse - ATM Map
 </div>
 
 
+<!-- =========================
+     Customer Feedback Modal
+========================= -->
+
+<div id="feedback-overlay" hidden>
+
+    <div id="feedback-panel">
+
+        <div class="feedback-header">
+            <div>
+                <h2>Help us improve CashPulse</h2>
+                <p id="feedback-atm-label">
+                    Your recent ATM visit
+                </p>
+            </div>
+        </div>
+
+        <form id="customer-feedback-form">
+
+            <input
+                type="hidden"
+                id="feedback-visit-id"
+            >
+
+            <!-- ATM Location -->
+
+            <div class="feedback-question">
+
+                <h3>Did you find the ATM at this location?</h3>
+
+                <label>
+                    <input
+                        type="radio"
+                        name="location_status"
+                        value="present"
+                        required
+                    >
+                    Yes, the ATM is here
+                </label>
+
+                <label>
+                    <input
+                        type="radio"
+                        name="location_status"
+                        value="not_found"
+                    >
+                    No, the ATM is not here
+                </label>
+
+            </div>
+
+            <!-- ATM Details -->
+
+            <div id="feedback-details" hidden>
+
+                <div class="feedback-question">
+
+                    <label for="feedback-bank">
+                        Which bank does this ATM belong to?
+                    </label>
+
+                    <select id="feedback-bank" required>
+                        <option value="">Select bank</option>
+                    </select>
+
+                </div>
+
+                <div class="feedback-question">
+
+                    <label for="feedback-status">
+                        What is the ATM's current condition?
+                    </label>
+
+                    <select id="feedback-status">
+                        <option value="">Not checked</option>
+                        <option value="available">Working normally</option>
+                        <option value="busy">Busy</option>
+                        <option value="offline">Out of service</option>
+                    </select>
+
+                </div>
+
+                <div class="feedback-question">
+
+                    <h3>Which services are available?</h3>
+
+                    <label for="feedback-withdrawal">
+                        Cash withdrawal
+                    </label>
+
+                    <select id="feedback-withdrawal">
+                        <option value="">Not checked</option>
+                        <option value="true">Available</option>
+                        <option value="false">Unavailable</option>
+                    </select>
+
+                    <label for="feedback-deposit">
+                        Cash deposit
+                    </label>
+
+                    <select id="feedback-deposit">
+                        <option value="">Not checked</option>
+                        <option value="true">Available</option>
+                        <option value="false">Unavailable</option>
+                    </select>
+
+                    <label for="feedback-currency">
+                        Currency exchange
+                    </label>
+
+                    <select id="feedback-currency">
+                        <option value="">Not checked</option>
+                        <option value="true">Available</option>
+                        <option value="false">Unavailable</option>
+                    </select>
+
+                </div>
+
+            </div>
+
+            <p
+                id="feedback-error"
+                role="alert"
+                hidden
+            ></p>
+
+            <div class="feedback-actions">
+
+                <button
+                    type="submit"
+                    id="submit-feedback-btn"
+                >
+                    Submit Feedback
+                </button>
+
+            </div>
+
+        </form>
+
+    </div>
+
+</div>
+
+
 <link
     rel="stylesheet"
     href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -593,6 +737,136 @@ button {
     }
 
 }
+
+
+/* =========================
+   Customer Feedback Modal
+========================= */
+
+#feedback-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 3000;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    padding: 16px;
+
+    background: rgba(0, 0, 0, 0.6);
+}
+
+#feedback-overlay[hidden] {
+    display: none !important;
+}
+
+#feedback-panel {
+    width: 100%;
+    max-width: 520px;
+    max-height: 90dvh;
+
+    overflow-y: auto;
+
+    padding: 24px;
+
+    border-radius: 18px;
+    background: #fff;
+
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25);
+
+    box-sizing: border-box;
+}
+
+.feedback-header {
+    margin-bottom: 22px;
+}
+
+.feedback-header h2 {
+    margin: 0 0 8px;
+    color: #198754;
+    font-size: 22px;
+}
+
+.feedback-header p {
+    margin: 0;
+    color: #666;
+}
+
+.feedback-question {
+    margin-bottom: 22px;
+}
+
+.feedback-question h3,
+.feedback-question > label {
+    display: block;
+    margin-bottom: 12px;
+    font-weight: 600;
+}
+
+.feedback-question label {
+    display: block;
+    margin-bottom: 12px;
+    cursor: pointer;
+}
+
+.feedback-question input[type="radio"] {
+    margin-right: 8px;
+}
+
+.feedback-question select {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    margin: 8px 0 16px;
+    padding: 10px;
+
+    border: 1px solid #ccc;
+    border-radius: 8px;
+
+    background: #fff;
+}
+
+.feedback-actions button {
+    width: 100%;
+    min-height: 48px;
+
+    border: none;
+    border-radius: 10px;
+
+    background: #198754;
+    color: white;
+
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.feedback-actions button:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+#feedback-error {
+    padding: 10px;
+    border-radius: 8px;
+    background: #f8d7da;
+    color: #842029;
+}
+
+@media (max-width: 600px) {
+    #feedback-overlay {
+        align-items: flex-end;
+        padding: 0;
+    }
+
+    #feedback-panel {
+        max-height: 88dvh;
+        padding: 22px 18px;
+        border-radius: 20px 20px 0 0;
+    }
+}
+
 
 </style>
 
@@ -1001,6 +1275,9 @@ const verificationFilter =
 const bankSelect =
     document.getElementById("bank");
 
+const feedbackBankSelect =
+    document.getElementById("feedback-bank");
+
 const findNearestButton =
     document.getElementById("find-nearest-btn");
 
@@ -1247,20 +1524,35 @@ document.getElementById("find-nearest-btn").addEventListener("click", function (
 const existingATMs = [
     {% for atm in atms %}
         {% if atm.latitude is not None and atm.longitude is not None %}
-        {
-            id: {{ atm.id }},
-            bank_id: {{ atm.bank.id }},
-            bank_name: "{{ atm.bank.name|escapejs }}",
-            address: "{{ atm.address|escapejs }}",
-            area: "{{ atm.area|escapejs }}",
-            latitude: {{ atm.latitude }},
-            longitude: {{ atm.longitude }},
-            status: "{{ atm.status|escapejs }}",
-            withdrawal: {{ atm.withdrawal|yesno:"true,false,null" }},
-            deposit: {{ atm.deposit|yesno:"true,false,null" }},
-            currency_exchange: {{ atm.currency_exchange|yesno:"true,false,null" }},
-            verification_status: "{{ atm.verification_status|escapejs }}"
-        },
+            {
+                id: {{ atm.id }},
+                bank_id: {{ atm.bank.id }},
+                bank_name: "{{ atm.bank.name|escapejs }}",
+                address: "{{ atm.address|escapejs }}",
+                area: "{{ atm.area|escapejs }}",
+                latitude: {{ atm.latitude }},
+                longitude: {{ atm.longitude }},
+                status: "{{ atm.status|escapejs }}",
+                withdrawal: {{ atm.withdrawal|yesno:"true,false,null" }},
+                deposit: {{ atm.deposit|yesno:"true,false,null" }},
+                currency_exchange: {{ atm.currency_exchange|yesno:"true,false,null" }},
+                verification_status: "{{ atm.verification_status|escapejs }}",
+
+                withdrawal_latest_report: {% if atm.withdrawal_latest_report %}{
+                    available: {{ atm.withdrawal_latest_report.available|yesno:"true,false" }},
+                    created_at: "{{ atm.withdrawal_latest_report.created_at|date:'c' }}"
+                }{% else %}null{% endif %},
+
+                deposit_latest_report: {% if atm.deposit_latest_report %}{
+                    available: {{ atm.deposit_latest_report.available|yesno:"true,false" }},
+                    created_at: "{{ atm.deposit_latest_report.created_at|date:'c' }}"
+                }{% else %}null{% endif %},
+
+                currency_exchange_latest_report: {% if atm.currency_exchange_latest_report %}{
+                    available: {{ atm.currency_exchange_latest_report.available|yesno:"true,false" }},
+                    created_at: "{{ atm.currency_exchange_latest_report.created_at|date:'c' }}"
+                }{% else %}null{% endif %}
+            },
         {% endif %}
     {% endfor %}
 ];
@@ -1400,60 +1692,66 @@ function createPopup(atm, distanceKm = null) {
     function getServiceReportInfo(
         report,
         serviceName,
-        icon,
         serviceEnabled
     ) {
-        // Hide services not provided by this ATM
+        // Keep the existing ATM service visibility rule
         if (serviceEnabled !== true) {
             return "";
         }
 
-        const reportTime =
-            report && report.created_at
-                ? formatReportAge(report.created_at)
-                : "No report yet";
+        let serviceStatus = "Not checked";
+        let reportTime = "";
+
+        if (report && report.created_at) {
+            serviceStatus = report.available
+                ? "Available"
+                : "Not available";
+
+            reportTime = ` — ${formatReportAge(report.created_at)}`;
+        }
 
         return `
             <div style="
                 display: flex;
-                justify-content: space-between;
+                justify-content: flex-start;
                 align-items: center;
-                margin: 6px 0;
+                gap: 12px;
+                margin: 0 6px ;
+                font-family: inherit;
+                white-space: nowrap
+                font-size: 13px;
             ">
                 <span>
-                    ${icon} <strong>${serviceName}</strong>
+                    <strong>${serviceName}</strong>
                 </span>
 
-                <small>${reportTime}</small>
+                <small style="margin-left: 12px; font-family: inherit;">
+                    ${serviceStatus}${reportTime}
+                </small>
             </div>
         `;
     }
-
 
 
     const serviceReportsInfo = `
         ${getServiceReportInfo(
             atm.withdrawal_latest_report,
             "Withdrawal",
-            "💵",
             atm.withdrawal
         )}
 
         ${getServiceReportInfo(
             atm.deposit_latest_report,
             "Deposit",
-            "💰",
             atm.deposit
         )}
 
         ${getServiceReportInfo(
             atm.currency_exchange_latest_report,
             "Currency Exchange",
-            "💱",
             atm.currency_exchange
         )}
     `;
-
 
 
     let latestReportInfo = "";
@@ -1514,6 +1812,10 @@ function createPopup(atm, distanceKm = null) {
         <div>
             <div style="
                 text-align: center;
+                margin-bottom: 12px;
+            ">
+            <div style="
+                text-align: center;
                 font-size: 15px;
                 font-weight: bold;
                 margin-bottom: 3px;
@@ -1527,6 +1829,8 @@ function createPopup(atm, distanceKm = null) {
             }
 
             ${verificationInfo}
+
+            </div>
 
             ${statusInfo}
 
@@ -1575,36 +1879,94 @@ function getCookie(name) {
 
 function navigateToATM(atmId, latitude, longitude) {
 
+    // Block navigation while feedback is pending.
+    if (hasPendingFeedback || activeFeedbackVisit) {
+        checkPendingFeedback();
+        return;
+    }
+
     const url =
         `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}`;
 
-    // Open Google Maps immediately after the user's click.
-    window.location.href = url;
+    // Reserve a new tab synchronously from the user's click.
+    const mapsTab = window.open("about:blank", "_blank");
 
-    // Register the ATM visit in the background.
+    if (!mapsTab) {
+        alert(
+            "Please allow pop-ups to open Google Maps in a new tab."
+        );
+        return;
+    }
+
+    mapsTab.opener = null;
+
+    // Register the visit before opening Google Maps.
     fetch(`/api/atms/${atmId}/visit/`, {
         method: "POST",
+
         headers: {
             "X-CSRFToken": getCookie("csrftoken"),
         },
-        credentials: "same-origin",
-        keepalive: true,
-    }).then(response => {
 
-        if (!response.ok) {
-            console.error(
-                "Could not register ATM visit:",
-                response.status
-            );
+        credentials: "same-origin",
+
+    })
+    .then(async response => {
+
+        const data = await response.json();
+
+        // Customer has overdue feedback.
+        if (
+            response.status === 409 &&
+            data.pending_feedback
+        ) {
+
+            mapsTab.close();
+
+            hasPendingFeedback = true;
+
+            await checkPendingFeedback();
+
+            return;
         }
 
-    }).catch(error => {
+        if (!response.ok) {
 
-        console.error("ATM visit error:", error);
+            mapsTab.close();
+
+            console.error(
+                "Could not register ATM visit:",
+                response.status,
+                data
+            );
+
+            alert(
+                "Could not register your visit. Please try again."
+            );
+
+            return;
+        }
+
+        console.log(
+            "ATM visit registered:",
+            data.visit
+        );
+
+        // Navigate only after successful registration.
+        mapsTab.location.href = url;
+
+    })
+    .catch(error => {
+
+        mapsTab.close();
+
+        console.error(
+            "ATM visit error:",
+            error
+        );
 
     });
 }
-
 
 
 function verifyATM(atmId) {
@@ -2035,6 +2397,14 @@ fetch("/api/banks/?format=json")
             option.textContent = bank.name;
 
             bankSelect.appendChild(option);
+
+            const feedbackOption =
+                document.createElement("option");
+
+            feedbackOption.value = bank.id;
+            feedbackOption.textContent = bank.name;
+
+            feedbackBankSelect.appendChild(feedbackOption);
 
             const filterOption =
                 document.createElement("option");
@@ -3027,7 +3397,130 @@ locateButton.addEventListener(
    Check Pending Feedback
 ========================= */
 
+/* =========================
+   Customer Feedback Flow
+========================= */
+
+let activeFeedbackVisit = null;
+let isCheckingPendingFeedback = false;
+let isSubmittingFeedback = false;
+let hasPendingFeedback = false;
+
+const feedbackOverlay =
+    document.getElementById("feedback-overlay");
+
+const feedbackForm =
+    document.getElementById("customer-feedback-form");
+
+const feedbackVisitId =
+    document.getElementById("feedback-visit-id");
+
+const feedbackAtmLabel =
+    document.getElementById("feedback-atm-label");
+
+const feedbackDetails =
+    document.getElementById("feedback-details");
+
+const feedbackError =
+    document.getElementById("feedback-error");
+
+const feedbackSubmitButton =
+    document.getElementById("submit-feedback-btn");
+
+const feedbackStatus =
+    document.getElementById("feedback-status");
+
+const feedbackWithdrawal =
+    document.getElementById("feedback-withdrawal");
+
+const feedbackDeposit =
+    document.getElementById("feedback-deposit");
+
+const feedbackCurrency =
+    document.getElementById("feedback-currency");
+
+
+function showFeedbackError(message) {
+    feedbackError.textContent = message;
+    feedbackError.hidden = false;
+}
+
+
+function parseOptionalBoolean(value) {
+    if (value === "true") return true;
+    if (value === "false") return false;
+
+    return null;
+}
+
+
+function showFeedbackForm(visit) {
+
+    activeFeedbackVisit = visit;
+
+    feedbackForm.reset();
+
+    feedbackVisitId.value = visit.id;
+
+    feedbackAtmLabel.textContent =
+        `ATM #${visit.atm} — Your previous visit`;
+
+    feedbackDetails.hidden = true;
+    feedbackError.hidden = true;
+
+    feedbackOverlay.hidden = false;
+
+    hasPendingFeedback = true;
+}
+
+
+function updateFeedbackFields() {
+
+    const selectedLocation = document.querySelector(
+        'input[name="location_status"]:checked'
+    );
+
+    const isPresent =
+        selectedLocation?.value === "present";
+
+    feedbackDetails.hidden = !isPresent;
+
+    document.getElementById("feedback-bank").required =
+        isPresent;
+
+    if (!isPresent) {
+        document.getElementById("feedback-bank").value = "";
+        feedbackStatus.value = "";
+        feedbackWithdrawal.value = "";
+        feedbackDeposit.value = "";
+        feedbackCurrency.value = "";
+    }
+
+}
+
+
+document.querySelectorAll(
+    'input[name="location_status"]'
+).forEach(input => {
+
+    input.addEventListener(
+        "change",
+        updateFeedbackFields
+    );
+
+});
+
+
 async function checkPendingFeedback() {
+
+    if (
+        isCheckingPendingFeedback ||
+        activeFeedbackVisit
+    ) {
+        return;
+    }
+
+    isCheckingPendingFeedback = true;
 
     try {
 
@@ -3040,24 +3533,20 @@ async function checkPendingFeedback() {
         );
 
         if (!response.ok) {
-            console.error(
-                "Could not load pending feedback:",
-                response.status
+            throw new Error(
+                `Pending feedback request failed: ${response.status}`
             );
-            return;
         }
 
         const visits = await response.json();
 
-        if (!visits.length) {
-            return;
+        hasPendingFeedback = visits.length > 0;
+
+        if (hasPendingFeedback) {
+
+            showFeedbackForm(visits[0]);
+
         }
-
-        const visit = visits[0];
-
-        alert(
-            `You have pending feedback for ATM #${visit.atm}.`
-        );
 
     } catch (error) {
 
@@ -3066,8 +3555,201 @@ async function checkPendingFeedback() {
             error
         );
 
+    } finally {
+
+        isCheckingPendingFeedback = false;
+
     }
+
 }
+
+
+/* =========================
+   Submit Customer Feedback
+========================= */
+
+feedbackForm.addEventListener(
+    "submit",
+    async function(event) {
+
+        event.preventDefault();
+
+        if (!activeFeedbackVisit || isSubmittingFeedback) {
+            return;
+        }
+
+        feedbackError.hidden = true;
+
+        const selectedLocation = document.querySelector(
+            'input[name="location_status"]:checked'
+        );
+
+        if (!selectedLocation) {
+            showFeedbackError(
+                "Please confirm whether the ATM is present."
+            );
+            return;
+        }
+
+        const locationStatus = selectedLocation.value;
+
+        const payload = {
+            visit: Number(feedbackVisitId.value),
+            location_status: locationStatus
+        };
+
+        if (locationStatus === "present") {
+
+            const bankValue =
+                document.getElementById("feedback-bank").value;
+
+            const statusValue = feedbackStatus.value;
+
+            const withdrawalValue =
+                parseOptionalBoolean(feedbackWithdrawal.value);
+
+            const depositValue =
+                parseOptionalBoolean(feedbackDeposit.value);
+
+            const currencyValue =
+                parseOptionalBoolean(feedbackCurrency.value);
+
+            if (!bankValue) {
+                showFeedbackError(
+                    "Please select the ATM bank."
+                );
+                return;
+            }
+
+            if (
+                !statusValue &&
+                withdrawalValue === null &&
+                depositValue === null &&
+                currencyValue === null
+            ) {
+                showFeedbackError(
+                    "Please report the ATM condition or at least one service."
+                );
+                return;
+            }
+
+            payload.bank = Number(bankValue);
+            payload.status = statusValue;
+            payload.withdrawal_available = withdrawalValue;
+            payload.deposit_available = depositValue;
+            payload.currency_exchange_available = currencyValue;
+
+        }
+
+        isSubmittingFeedback = true;
+        feedbackSubmitButton.disabled = true;
+        feedbackSubmitButton.textContent = "Submitting...";
+
+        try {
+
+            const response = await fetch(
+                `/api/atms/${activeFeedbackVisit.atm}/feedback/`,
+                {
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": getCookie("csrftoken")
+                    },
+
+                    credentials: "same-origin",
+
+                    body: JSON.stringify(payload)
+                }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok) {
+
+                throw new Error(
+                    data.error ||
+                    data.detail ||
+                    JSON.stringify(data)
+                );
+
+            }
+
+            console.log(
+                "Community feedback submitted:",
+                data
+            );
+
+            activeFeedbackVisit = null;
+
+            feedbackOverlay.hidden = true;
+
+            hasPendingFeedback = false;
+
+            feedbackForm.reset();
+
+            feedbackDetails.hidden = true;
+
+            // Check for another pending visit.
+            await checkPendingFeedback();
+
+        } catch (error) {
+
+            console.error(
+                "Feedback submission failed:",
+                error
+            );
+
+            showFeedbackError(
+                error.message ||
+                "Could not submit feedback. Please try again."
+            );
+
+        } finally {
+
+            isSubmittingFeedback = false;
+
+            feedbackSubmitButton.disabled = false;
+
+            feedbackSubmitButton.textContent =
+                "Submit Feedback";
+
+        }
+
+    }
+);
+
+
+/* =========================
+   Automatic Feedback Checks
+========================= */
+
+// Check immediately when CashPulse opens.
+checkPendingFeedback();
+
+// Check every 15 seconds while CashPulse remains open.
+setInterval(
+    checkPendingFeedback,
+    15000
+);
+
+// Check immediately when the customer returns to CashPulse.
+document.addEventListener(
+    "visibilitychange",
+    function() {
+
+        if (!document.hidden) {
+            checkPendingFeedback();
+        }
+
+    }
+);
+
+window.addEventListener(
+    "pageshow",
+    checkPendingFeedback
+);
+
 
 checkPendingFeedback();
 

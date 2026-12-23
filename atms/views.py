@@ -1,4 +1,5 @@
 import json
+import uuid
 from datetime import timedelta
 from django.urls import reverse
 from django.contrib.admin.views.decorators import staff_member_required
@@ -15,7 +16,13 @@ from django.shortcuts import redirect , get_object_or_404 , render
 from django.utils import timezone
 from rest_framework import generics , status
 from rest_framework.response import Response
+from .services.report_approval import (
+    apply_confirmed_values,
+    get_report_contributor_identity,
+)
+
 from rest_framework.permissions import (
+    AllowAny,
     IsAdminUser,
     IsAuthenticated,
     IsAuthenticatedOrReadOnly,
@@ -43,26 +50,85 @@ from .serializers import (
 
 
 
+VISITOR_SESSION_KEY = "cashpulse_visitor_id"
+
+
+def get_or_create_visitor_id(request):
+    visitor_id = request.session.get(VISITOR_SESSION_KEY)
+
+    try:
+        return uuid.UUID(str(visitor_id))
+    except (TypeError, ValueError, AttributeError):
+        visitor_id = uuid.uuid4()
+
+        request.session[VISITOR_SESSION_KEY] = str(visitor_id)
+        request.session.set_expiry(60 * 60 * 24 * 30)
+
+        return visitor_id
+
+
 
 def map_view(request):
     governorate = request.session.get("governorate")
 
-    print("SELECTED GOVERNORATE:", governorate)
+    atms = list(
+        ATM.objects.select_related("bank").all()
+    )
 
-    atms = ATM.objects.select_related("bank").all()
+    atm_ids = [atm.id for atm in atms]
 
-    print("MAP VIEW ATM COUNT:", atms.count())
+    service_fields = {
+        "withdrawal": "withdrawal_available",
+        "deposit": "deposit_available",
+        "currency_exchange": "currency_exchange_available",
+    }
 
-    for atm in atms[:5]:
-        print(
-            "ATM:",
-            atm.id,
-            "LAT:",
-            atm.latitude,
-            "LNG:",
-            atm.longitude,
-            "GOV:",
-            atm.governorate,
+    latest_service_reports = {
+        atm_id: {
+            service: None
+            for service in service_fields
+        }
+        for atm_id in atm_ids
+    }
+
+    for model in (ATMReport, ATMCustomerFeedback):
+        for service, field_name in service_fields.items():
+            reports = (
+                model.objects.filter(
+                    atm_id__in=atm_ids,
+                    location_status="present",
+                )
+                .exclude(**{f"{field_name}__isnull": True})
+                .order_by("-created_at", "-pk")
+                .values(
+                    "atm_id",
+                    field_name,
+                    "created_at",
+                )
+            )
+
+            for report in reports:
+                atm_id = report["atm_id"]
+                current = latest_service_reports[atm_id][service]
+
+                if (
+                    current is None
+                    or report["created_at"] > current["created_at"]
+                ):
+                    latest_service_reports[atm_id][service] = {
+                        "available": report[field_name],
+                        "created_at": report["created_at"],
+                    }
+
+    for atm in atms:
+        atm.withdrawal_latest_report = (
+            latest_service_reports[atm.id]["withdrawal"]
+        )
+        atm.deposit_latest_report = (
+            latest_service_reports[atm.id]["deposit"]
+        )
+        atm.currency_exchange_latest_report = (
+            latest_service_reports[atm.id]["currency_exchange"]
         )
 
     return render(
@@ -73,6 +139,7 @@ def map_view(request):
             "governorate": governorate,
         },
     )
+
 
 
 class ATMListCreateAPIView(generics.ListCreateAPIView):
@@ -191,7 +258,7 @@ class ATMReportCreateAPIView(generics.CreateAPIView):
 class ATMCustomerFeedbackCreateAPIView(generics.CreateAPIView):
 
     serializer_class = ATMCustomerFeedbackSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]
 
     def create(self, request, *args, **kwargs):
 
@@ -200,6 +267,14 @@ class ATMCustomerFeedbackCreateAPIView(generics.CreateAPIView):
 
         feedback_data = serializer.validated_data.copy()
         visit = feedback_data.pop("visit")
+
+        visitor_id = get_or_create_visitor_id(request)
+
+        user = (
+            request.user
+            if request.user.is_authenticated
+            else None
+        )
 
         with transaction.atomic():
 
@@ -214,7 +289,15 @@ class ATMCustomerFeedbackCreateAPIView(generics.CreateAPIView):
             )
 
             # Verify visit ownership
-            if visit.user_id != request.user.id:
+            if request.user.is_authenticated:
+                owns_visit = visit.user_id == request.user.id
+            else:
+                owns_visit = (
+                    visit.user_id is None
+                    and visit.visitor_id == visitor_id
+                )
+
+            if not owns_visit:
                 return Response(
                     {
                         "success": False,
@@ -223,7 +306,7 @@ class ATMCustomerFeedbackCreateAPIView(generics.CreateAPIView):
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
-            # Verify visit belongs to the requested ATM
+            # Verify ATM ownership
             if visit.atm_id != atm.id:
                 return Response(
                     {
@@ -253,8 +336,19 @@ class ATMCustomerFeedbackCreateAPIView(generics.CreateAPIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            # Prevent ATM owners from reporting their own ATM
-            if atm.created_by_id == request.user.id:
+            # Prevent visitors and users from reporting their own ATM
+            is_atm_owner = (
+                (
+                    request.user.is_authenticated
+                    and atm.created_by_id == request.user.id
+                )
+                or (
+                    atm.created_by_visitor_id is not None
+                    and atm.created_by_visitor_id == visitor_id
+                )
+            )
+
+            if is_atm_owner:
                 return Response(
                     {
                         "success": False,
@@ -263,43 +357,51 @@ class ATMCustomerFeedbackCreateAPIView(generics.CreateAPIView):
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
-            # Create a new feedback for this visit
+            # Save feedback
             feedback = ATMCustomerFeedback.objects.create(
                 atm=atm,
                 visit=visit,
-                reported_by=request.user,
+                reported_by=user,
                 **feedback_data,
             )
 
             # Complete the visit
             visit.status = "completed"
             visit.completed_at = timezone.now()
+
             visit.save(
                 update_fields=["status", "completed_at"]
             )
 
-            # Count distinct users who reported this ATM as not found
-            not_found_count = (
+            # Count distinct contributors who reported ATM as missing
+            not_found_feedbacks = (
                 ATMCustomerFeedback.objects.filter(
                     atm=atm,
                     location_status="not_found",
-                    reported_by__isnull=False,
-                )
-                .values("reported_by_id")
-                .distinct()
-                .count()
+                ).select_related("visit")
             )
 
-            # Handle two not-found reports
-            if not_found_count >= 2:
+            contributor_identities = {
+                get_report_contributor_identity(item)
+                for item in not_found_feedbacks
+            }
 
-                if atm.verification_status != "needs_review":
+            contributor_identities.discard(None)
 
-                    atm.mark_needs_review(
-                        change_source="community_reports"
-                    )
+            not_found_count = len(contributor_identities)
 
-            # Return feedback response
+            # Handle two distinct not-found contributors
+            if (
+                not_found_count >= 2
+                and atm.verification_status != "needs_review"
+            ):
+                atm.mark_needs_review(
+                    change_source="community_reports"
+                )
+
+            # Apply community consensus
+            changed_fields = apply_confirmed_values(atm)
+
             output_serializer = self.get_serializer(feedback)
 
             return Response(
@@ -307,6 +409,10 @@ class ATMCustomerFeedbackCreateAPIView(generics.CreateAPIView):
                     "success": True,
                     "created": True,
                     "not_found_count": not_found_count,
+                    "updated_fields": [
+                        item["field"]
+                        for item in changed_fields
+                    ],
                     "feedback": output_serializer.data,
                     "verification_status": atm.verification_status,
                 },
@@ -315,11 +421,10 @@ class ATMCustomerFeedbackCreateAPIView(generics.CreateAPIView):
 
 
 
-
 class ATMVisitCreateAPIView(generics.GenericAPIView):
 
     serializer_class = ATMVisitSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]
 
     def post(self, request, pk):
 
@@ -328,14 +433,48 @@ class ATMVisitCreateAPIView(generics.GenericAPIView):
             pk=pk,
         )
 
+        if request.user.is_authenticated:
+            user = request.user
+            visitor_id = None
+        else:
+            user = None
+            visitor_id = get_or_create_visitor_id(request)
+
+
+        now = timezone.now()
+
+        if user is not None:
+            pending_visit = ATMVisit.objects.filter(
+                user=user,
+                status="pending",
+                feedback_due_at__lte=now,
+            ).order_by("feedback_due_at").first()
+
+        else:
+            pending_visit = ATMVisit.objects.filter(
+                user__isnull=True,
+                visitor_id=visitor_id,
+                status="pending",
+                feedback_due_at__lte=now,
+            ).order_by("feedback_due_at").first()
+
+        if pending_visit:
+            return Response(
+                {
+                    "success": False,
+                    "pending_feedback": True,
+                    "pending_visit_id": pending_visit.pk,
+                    "atm_id": pending_visit.atm_id,
+                    "message": "Please complete your pending ATM feedback first.",
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
         visit = ATMVisit.objects.create(
             atm=atm,
-            user=request.user,
-            feedback_due_at=(
-                timezone.now() + timedelta(minutes=10)
-            ),
+            user=user,
+            visitor_id=visitor_id,
+            feedback_due_at=now + timedelta(minutes=10),
         )
-
         serializer = self.get_serializer(visit)
 
         return Response(
@@ -347,23 +486,36 @@ class ATMVisitCreateAPIView(generics.GenericAPIView):
             status=status.HTTP_201_CREATED,
         )
 
-
 class ATMVisitPendingFeedbackAPIView(generics.ListAPIView):
 
     serializer_class = ATMVisitSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]
 
     def get_queryset(self):
 
-        return ATMVisit.objects.filter(
-            user=self.request.user,
-            status="pending",
-            feedback_due_at__lte=timezone.now(),
-        ).select_related(
+        if self.request.user.is_authenticated:
+            queryset = ATMVisit.objects.filter(
+                user=self.request.user,
+                status="pending",
+                feedback_due_at__lte=timezone.now(),
+            )
+
+        else:
+            visitor_id = get_or_create_visitor_id(
+                self.request
+            )
+
+            queryset = ATMVisit.objects.filter(
+                user__isnull=True,
+                visitor_id=visitor_id,
+                status="pending",
+                feedback_due_at__lte=timezone.now(),
+            )
+
+        return queryset.select_related(
             "atm",
             "atm__bank",
         ).order_by("feedback_due_at")
-
 
 
 class BankListCreateAPIView(generics.ListCreateAPIView):
@@ -713,6 +865,13 @@ def add_atm(request):
             if request.user.is_authenticated
             else None
         ),
+
+        created_by_visitor_id=(
+            None
+            if request.user.is_authenticated
+            else get_or_create_visitor_id(request)
+        ),
+
     )
 
 

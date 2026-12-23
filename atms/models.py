@@ -140,6 +140,11 @@ class ATM(models.Model):
         related_name="created_atms",
     )
 
+    created_by_visitor_id = models.UUIDField(
+        null=True,
+        blank=True,
+        db_index=True,
+    )
     last_verified = models.DateField(
         null=True,
         blank=True,
@@ -799,6 +804,12 @@ class ATMVisit(models.Model):
         null=True,
         blank=True,
         related_name="atm_visits",
+    )
+
+    visitor_id = models.UUIDField(
+        null=True,
+        blank=True,
+        db_index=True,
     )
 
     started_at = models.DateTimeField(

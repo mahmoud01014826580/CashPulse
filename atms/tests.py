@@ -1,18 +1,18 @@
-
+from datetime import timedelta
 from django.test import TestCase
+from django.utils import timezone
 from django.db import IntegrityError
 from django.urls import reverse
 from django.contrib.auth import get_user_model
-
 from rest_framework.test import APIClient
 from rest_framework import status
-
 from atms.models import (
     ATM,
     Bank,
+    ATMVisit,
+    ATMChangeLog,
     ATMReport,
     ATMCustomerFeedback,
-    ATMChangeLog,
 )
 
 from atms.services.report_approval import (
@@ -622,3 +622,321 @@ class ATMAnonymousSubmissionTest(TestCase):
             atm.verification_status,
             "unverified",
         )
+
+
+class AnonymousATMFeedbackFlowTest(TestCase):
+
+    def setUp(self):
+        self.bank = Bank.objects.create(
+            name="Feedback Test Bank",
+            code="FEEDBACK_TEST",
+        )
+
+        self.atm = ATM.objects.create(
+            bank=self.bank,
+            latitude=30.585458,
+            longitude=32.262538,
+            status="unknown",
+        )
+
+        self.visit_url = reverse(
+            "atm-visit-create",
+            args=[self.atm.pk],
+        )
+
+        self.pending_url = reverse(
+            "pending-visit-feedback",
+        )
+
+        self.feedback_url = reverse(
+            "atm-customer-feedback-create",
+            args=[self.atm.pk],
+        )
+
+    def create_guest_visit(self, client):
+
+        response = client.post(
+            self.visit_url,
+            {},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            201,
+            response.content.decode(),
+        )
+
+        visit = ATMVisit.objects.get(
+            pk=response.data["visit"]["id"]
+        )
+
+        return visit
+
+    def make_visit_due(self, visit):
+
+        visit.feedback_due_at = (
+            timezone.now() - timedelta(seconds=1)
+        )
+
+        visit.save(
+            update_fields=["feedback_due_at"]
+        )
+
+    def submit_feedback(
+        self,
+        client,
+        visit,
+        status_value="available",
+    ):
+
+        return client.post(
+            self.feedback_url,
+            {
+                "visit": visit.pk,
+                "bank": self.bank.pk,
+                "location_status": "present",
+                "status": status_value,
+            },
+            format="json",
+        )
+
+    def test_guest_can_register_visit(self):
+
+        client = APIClient()
+
+        visit = self.create_guest_visit(client)
+
+        visitor_id = client.session.get(
+            "cashpulse_visitor_id"
+        )
+
+        self.assertIsNotNone(visitor_id)
+
+        self.assertIsNone(visit.user_id)
+
+        self.assertEqual(
+            str(visit.visitor_id),
+            visitor_id,
+        )
+
+        self.assertAlmostEqual(
+            (visit.feedback_due_at - visit.started_at).total_seconds(),
+            600,
+            delta=2,
+        )
+
+    def test_guest_feedback_appears_only_after_ten_minutes(self):
+
+        client = APIClient()
+
+        visit = self.create_guest_visit(client)
+
+        response = client.get(self.pending_url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 0)
+
+        self.make_visit_due(visit)
+
+        response = client.get(self.pending_url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+
+        self.assertEqual(
+            response.data[0]["id"],
+            visit.pk,
+        )
+
+    def test_guest_can_submit_feedback_once(self):
+
+        client = APIClient()
+
+        visit = self.create_guest_visit(client)
+
+        self.make_visit_due(visit)
+
+        response = self.submit_feedback(
+            client,
+            visit,
+        )
+
+        self.assertEqual(
+            response.status_code,
+            201,
+            response.content.decode(),
+        )
+
+        feedback = ATMCustomerFeedback.objects.get(
+            visit=visit
+        )
+
+        self.assertIsNone(feedback.reported_by_id)
+
+        visit.refresh_from_db()
+
+        self.assertEqual(
+            visit.status,
+            "completed",
+        )
+
+        duplicate_response = self.submit_feedback(
+            client,
+            visit,
+        )
+
+        self.assertEqual(
+            duplicate_response.status_code,
+            400,
+        )
+
+    def test_two_different_guests_can_confirm_atm_status(self):
+
+        client_a = APIClient()
+        client_b = APIClient()
+
+        visit_a = self.create_guest_visit(client_a)
+        visit_b = self.create_guest_visit(client_b)
+
+        self.assertNotEqual(
+            visit_a.visitor_id,
+            visit_b.visitor_id,
+        )
+
+        self.make_visit_due(visit_a)
+        self.make_visit_due(visit_b)
+
+        first_response = self.submit_feedback(
+            client_a,
+            visit_a,
+            "available",
+        )
+
+        self.assertEqual(
+            first_response.status_code,
+            201,
+            first_response.content.decode(),
+        )
+
+        self.atm.refresh_from_db()
+
+        self.assertEqual(
+            self.atm.status,
+            "unknown",
+        )
+
+        second_response = self.submit_feedback(
+            client_b,
+            visit_b,
+            "available",
+        )
+
+        self.assertEqual(
+            second_response.status_code,
+            201,
+            second_response.content.decode(),
+        )
+
+        self.atm.refresh_from_db()
+
+        self.assertEqual(
+            self.atm.status,
+            "available",
+        )
+
+        self.assertTrue(
+            ATMChangeLog.objects.filter(
+                atm=self.atm,
+                field="status",
+                new_value="available",
+                change_source="community_consensus",
+                changed_by__isnull=True,
+            ).exists()
+        )
+
+    def test_same_guest_cannot_count_as_two_contributors(self):
+
+        client = APIClient()
+
+        visit_a = self.create_guest_visit(client)
+        visit_b = self.create_guest_visit(client)
+
+        self.assertEqual(
+            visit_a.visitor_id,
+            visit_b.visitor_id,
+        )
+
+        self.make_visit_due(visit_a)
+        self.make_visit_due(visit_b)
+
+        first_response = self.submit_feedback(
+            client,
+            visit_a,
+            "available",
+        )
+
+        self.assertEqual(first_response.status_code, 201)
+
+        second_response = self.submit_feedback(
+            client,
+            visit_b,
+            "available",
+        )
+
+        self.assertEqual(second_response.status_code, 201)
+
+        self.atm.refresh_from_db()
+
+        self.assertEqual(
+            self.atm.status,
+            "unknown",
+        )
+
+    def test_due_feedback_blocks_new_visit(self):
+
+            client = APIClient()
+
+            # First visit.
+            first_visit = self.create_guest_visit(client)
+
+            # A second visit is allowed before the first is due.
+            second_response = client.post(
+                self.visit_url,
+                {},
+                format="json",
+            )
+
+            self.assertEqual(second_response.status_code, 201)
+
+            # Make the first visit due.
+            self.make_visit_due(first_visit)
+
+            # A third visit must now be blocked.
+            blocked_response = client.post(
+                self.visit_url,
+                {},
+                format="json",
+            )
+
+            self.assertEqual(
+                blocked_response.status_code,
+                409,
+            )
+
+            self.assertTrue(
+                blocked_response.data["pending_feedback"]
+            )
+
+            self.assertEqual(
+                blocked_response.data["pending_visit_id"],
+                first_visit.pk,
+            )
+
+            # No third visit should have been created.
+            self.assertEqual(
+                ATMVisit.objects.filter(
+                    visitor_id=first_visit.visitor_id,
+                ).count(),
+                2,
+            )
