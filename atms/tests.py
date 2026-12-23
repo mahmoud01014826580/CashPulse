@@ -24,6 +24,7 @@ from atms.services.report_approval import (
 User = get_user_model()
 
 
+
 class ATMVerificationTest(TestCase):
 
     def setUp(self):
@@ -569,4 +570,55 @@ class ATMReportApprovalTest(TestCase):
                 new_value="available",
                 changed_by=user_c,
             ).exists()
+        )
+
+
+
+
+class ATMAnonymousSubmissionTest(TestCase):
+
+    def setUp(self):
+        self.bank = Bank.objects.create(
+            name="Anonymous Test Bank",
+            code="ANON_TEST",
+        )
+
+        self.url = reverse("add_atm")
+
+    def test_anonymous_user_can_add_atm(self):
+        response = self.client.post(
+            self.url,
+            {
+                "bank": self.bank.id,
+                "governorate": "Ismailia",
+                "city": "Abu Khalifa",
+                "address": "Test ATM Address",
+                "latitude": "30.5833",
+                "longitude": "32.2667",
+                "status": "unknown",
+            },
+        )
+
+        self.assertEqual(
+            response.status_code,
+            201,
+            response.content.decode(),
+        )
+
+        self.assertEqual(
+            response["Content-Type"],
+            "application/json",
+        )
+
+        data = response.json()
+
+        self.assertTrue(data["success"])
+
+        atm = ATM.objects.get(pk=data["id"])
+
+        self.assertIsNone(atm.created_by)
+
+        self.assertEqual(
+            atm.verification_status,
+            "unverified",
         )

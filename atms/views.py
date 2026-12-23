@@ -461,7 +461,7 @@ def upload_atm_import(request):
 
 
 
-@login_required
+
 def add_atm(request):
 
 
@@ -708,8 +708,11 @@ def add_atm(request):
 
         source=source,
 
-        created_by=request.user,
-
+        created_by=(
+            request.user
+            if request.user.is_authenticated
+            else None
+        ),
     )
 
 
