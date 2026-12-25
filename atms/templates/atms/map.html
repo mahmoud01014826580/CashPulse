@@ -1308,11 +1308,6 @@ const bankSelect =
 
 const feedbackBankSelect =
     document.getElementById("feedback-bank");
-
-const findNearestButton =
-    document.getElementById("find-nearest-btn");
-
-
     console.log(
         "Withdrawal filter checked:",
         withdrawalFilter.checked
@@ -2591,136 +2586,7 @@ function applyFilters() {
 }
 
 
-/* =========================
-   My Nearst ATM
-========================= */
 
-function findNearestATM() {
-
-    const hasActualLocation =
-        currentUserLatitude !== null &&
-        currentUserLongitude !== null &&
-        !isNaN(Number(currentUserLatitude)) &&
-        !isNaN(Number(currentUserLongitude));
-
-    const referenceLocation = hasActualLocation
-        ? L.latLng(
-            Number(currentUserLatitude),
-            Number(currentUserLongitude)
-        )
-        : L.latLng(
-            initialLocation[0],
-            initialLocation[1]
-        );
-
-    if (selectedMarker) {
-        map.removeLayer(selectedMarker);
-        selectedMarker = null;
-    }
-
-    markers.forEach(function(marker) {
-        map.removeLayer(marker);
-    });
-
-    markers = [];
-
-    const bank = bankFilter.value;
-    const status = statusFilter.value;
-    const verification = verificationFilter.value;
-
-    const withdrawal = withdrawalFilter.checked;
-    const deposit = depositFilter.checked;
-
-    const filteredATMs = existingATMs.filter(function(atm) {
-
-        const hasValidLocation =
-            atm.latitude !== null &&
-            atm.longitude !== null &&
-            atm.latitude !== "" &&
-            atm.longitude !== "" &&
-            !isNaN(Number(atm.latitude)) &&
-            !isNaN(Number(atm.longitude));
-
-        const matchesBank =
-            !bank ||
-            String(atm.bank_id) === String(bank);
-
-        const matchesStatus =
-            !status ||
-            atm.status === status;
-
-        const matchesVerification =
-            !verification ||
-            atm.verification_status === verification;
-
-        const matchesWithdrawal =
-            !withdrawal ||
-            Boolean(atm.withdrawal);
-
-        const matchesDeposit =
-            !deposit ||
-            Boolean(atm.deposit);
-
-        return (
-            hasValidLocation &&
-            matchesBank &&
-            matchesStatus &&
-            matchesVerification &&
-            matchesWithdrawal &&
-            matchesDeposit
-        );
-    });
-
-    if (filteredATMs.length === 0) {
-        alert("No ATM with a valid location was found.");
-        return;
-    }
-
-    const userLatLng = referenceLocation;
-
-    let nearestATM = null;
-    let nearestDistance = Infinity;
-
-    filteredATMs.forEach(function(atm) {
-
-        const atmLatLng = L.latLng(
-            Number(atm.latitude),
-            Number(atm.longitude)
-        );
-
-        const distance = map.distance(
-            userLatLng,
-            atmLatLng
-        );
-
-        if (distance < nearestDistance) {
-            nearestDistance = distance;
-            nearestATM = atm;
-        }
-    });
-
-    if (!nearestATM) {
-        alert("No ATM with a valid location was found.");
-        return;
-    }
-
-    addATMMarker(nearestATM);
-
-    const nearestMarker = markers[markers.length - 1];
-
-    nearestMarker.openPopup();
-
-    map.flyTo(
-        [
-            Number(nearestATM.latitude),
-            Number(nearestATM.longitude)
-        ],
-        16,
-        {
-            duration: 2
-        }
-    );
-}
 
 
 
@@ -2994,8 +2860,24 @@ function(event) {
 
     if (editingId) {
 
-        const formData =
-            new FormData(form);
+        const formData = new FormData(form);
+
+        // Explicitly send all service values,
+        // including unchecked checkboxes.
+        formData.set(
+            "withdrawal",
+            document.getElementById("withdrawal").checked ? "true" : "false"
+        );
+
+        formData.set(
+            "deposit",
+            document.getElementById("deposit").checked ? "true" : "false"
+        );
+
+        formData.set(
+            "currency_exchange",
+            document.getElementById("currency_exchange").checked ? "true" : "false"
+        );
 
         updateATM(
             editingId,
