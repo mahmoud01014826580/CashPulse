@@ -3183,72 +3183,24 @@ function locateUser(isManual = false) {
 
                 initialLocationSequenceStarted = true;
 
-                // Hide any existing user marker
-                if (userLocationMarker) {
-                    map.removeLayer(userLocationMarker);
-                    userLocationMarker = null;
-                }
+                // Show user marker immediately
+                showUserMarker();
 
-                const governorateConfig =
-                    await detectGovernorate(
-                        latitude,
-                        longitude
-                    );
+                // Move directly to actual user location
+                map.flyTo(
+                    [latitude, longitude],
+                    15,
+                    {
+                        duration: 2
+                    }
+                );
 
-                if (
-                    governorateConfig &&
-                    governorateConfig.center
-                ) {
+                // Detect governorate independently
+                detectGovernorate(
+                    latitude,
+                    longitude
+                );
 
-                    // Step 1: Move camera to governorate
-                    map.flyTo(
-                        governorateConfig.center,
-                        governorateConfig.zoom,
-                        {
-                            duration: 8
-                        }
-                    );
-
-                    // Step 2: Wait until camera reaches governorate
-                    map.once("moveend", function() {
-
-                        // Step 3: Show user marker
-                        userLocationMarker = L.marker(
-                            [latitude, longitude],
-                            {
-                                icon: userLocationIcon
-                            }
-                        ).addTo(map);
-
-                        // Step 4: Zoom to actual user location
-                        map.flyTo(
-                            [latitude, longitude],
-                            15,
-                            {
-                                duration: 2
-                            }
-                        );
-
-                    });
-
-                } else {
-
-                    // Fallback if governorate detection fails
-                    userLocationMarker = L.marker(
-                        [latitude, longitude],
-                        {
-                            icon: userLocationIcon
-                        }
-                    ).addTo(map);
-
-                    map.flyTo(
-                        [latitude, longitude],
-                        15,
-                        {
-                            duration: 2
-                        }
-                    );
-                }
             }
 
 
