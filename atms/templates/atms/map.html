@@ -591,10 +591,10 @@ body {
 }
 
 
-/* Make ATM popup background transparent */
+/* ATM popup background */
 .leaflet-popup-content-wrapper {
-    background: rgba(255, 255, 255, 0.55) !important;
-    color: #222 !important;
+    background: rgba(255, 255, 255, 0.65) !important;
+    color: #172b3c !important;
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
 }
 
@@ -605,9 +605,8 @@ body {
 
 /* Make the popup tip transparent too */
 .leaflet-popup-tip {
-    background: rgba(255, 255, 255, -.9) !important;
+    background: #172B3A;
 }
-
 
 /* Form */
 
@@ -2587,9 +2586,6 @@ function applyFilters() {
 
 
 
-
-
-
 bankFilter.addEventListener(
     "change",
     applyFilters
@@ -3120,7 +3116,10 @@ function locateUser(isManual = false) {
                 longitude
             );
 
-            if (typeof applyFilters === "function") {
+            if (
+                typeof applyFilters === "function" &&
+                markers.length === 0
+            ) {
                 applyFilters();
             }
 
