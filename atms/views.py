@@ -1,3 +1,5 @@
+import math
+from django.db.models import Q
 import json
 import uuid
 from datetime import timedelta
@@ -418,6 +420,186 @@ class ATMCustomerFeedbackCreateAPIView(generics.CreateAPIView):
                 },
                 status=status.HTTP_201_CREATED,
             )
+
+
+class ATMLatestFeedbackAPIView(generics.GenericAPIView):
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+
+        # Validate customer coordinates
+        try:
+            latitude = float(request.query_params.get("lat"))
+            longitude = float(request.query_params.get("lon"))
+            radius_km = float(request.query_params.get("radius_km", 5))
+            limit = int(request.query_params.get("limit", 5))
+
+        except (TypeError, ValueError):
+            return Response(
+                {"error": "Invalid search parameters."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not (
+            -90 <= latitude <= 90
+            and -180 <= longitude <= 180
+            and 0.1 <= radius_km <= 50
+            and 1 <= limit <= 5
+        ):
+            return Response(
+                {"error": "Search parameters are out of range."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Build a geographic bounding box
+        lat_delta = radius_km / 111.0
+
+        cos_lat = abs(math.cos(math.radians(latitude)))
+
+        if cos_lat < 0.000001:
+            lon_delta = 180
+        else:
+            lon_delta = min(
+                180,
+                radius_km / (111.0 * cos_lat),
+            )
+
+        min_lat = max(-90, latitude - lat_delta)
+        max_lat = min(90, latitude + lat_delta)
+
+        min_lon = longitude - lon_delta
+        max_lon = longitude + lon_delta
+
+        queryset = ATMCustomerFeedback.objects.filter(
+            location_status="present",
+            atm__latitude__isnull=False,
+            atm__longitude__isnull=False,
+            atm__latitude__gte=min_lat,
+            atm__latitude__lte=max_lat,
+        )
+
+        # Handle longitude boundaries
+        if min_lon < -180:
+            queryset = queryset.filter(
+                Q(atm__longitude__gte=min_lon + 360)
+                | Q(atm__longitude__lte=max_lon)
+            )
+
+        elif max_lon > 180:
+            queryset = queryset.filter(
+                Q(atm__longitude__gte=min_lon)
+                | Q(atm__longitude__lte=max_lon - 360)
+            )
+
+        else:
+            queryset = queryset.filter(
+                atm__longitude__gte=min_lon,
+                atm__longitude__lte=max_lon,
+            )
+
+        # Respect the currently selected map filters
+
+        bank_id = request.query_params.get("bank")
+        atm_status = request.query_params.get("status")
+        verification = request.query_params.get("verification")
+
+        if bank_id:
+            queryset = queryset.filter(atm__bank_id=bank_id)
+
+        if atm_status:
+            queryset = queryset.filter(atm__status=atm_status)
+
+        if verification in ("verified", "unverified"):
+            queryset = queryset.filter(
+                atm__verification_status=verification
+            )
+
+        if request.query_params.get("withdrawal") == "true":
+            queryset = queryset.filter(atm__withdrawal=True)
+
+        if request.query_params.get("deposit") == "true":
+            queryset = queryset.filter(atm__deposit=True)
+
+        if request.query_params.get("currency_exchange") == "true":
+            queryset = queryset.filter(atm__currency_exchange=True)
+
+        queryset = queryset.select_related(
+            "atm",
+            "atm__bank",
+            "bank",
+        ).order_by("-created_at", "-pk")
+
+        results = []
+
+        # Exact Haversine distance
+        earth_radius_km = 6371.0
+
+        seen_atm_ids = set()
+
+        for feedback in queryset.iterator():
+
+            atm = feedback.atm
+
+            if atm.id in seen_atm_ids:
+                continue
+
+            lat1 = math.radians(latitude)
+            lon1 = math.radians(longitude)
+            lat2 = math.radians(atm.latitude)
+            lon2 = math.radians(atm.longitude)
+
+            dlat = lat2 - lat1
+            dlon = lon2 - lon1
+
+            a = (
+                math.sin(dlat / 2) ** 2
+                + math.cos(lat1)
+                * math.cos(lat2)
+                * math.sin(dlon / 2) ** 2
+            )
+
+            distance_km = (
+                2
+                * earth_radius_km
+                * math.asin(min(1, math.sqrt(a)))
+            )
+
+            if distance_km > radius_km:
+                continue
+
+            results.append({
+                "feedback_id": feedback.id,
+                "atm_id": atm.id,
+                "bank_name": (
+                    feedback.bank.name
+                    if feedback.bank_id
+                    else atm.bank.name
+                ),
+                "address": atm.address,
+                "area": atm.area,
+                "latitude": atm.latitude,
+                "longitude": atm.longitude,
+                "location_status": feedback.location_status,
+                "status": feedback.status,
+                "withdrawal_available": feedback.withdrawal_available,
+                "deposit_available": feedback.deposit_available,
+                "currency_exchange_available": (
+                    feedback.currency_exchange_available
+                ),
+                "created_at": feedback.created_at.isoformat(),
+                "distance_km": round(distance_km, 2),
+            })
+
+            seen_atm_ids.add(atm.id)
+
+            if len(results) >= limit:
+                break
+
+        return Response({
+            "count": len(results),
+            "results": results,
+        })
 
 
 

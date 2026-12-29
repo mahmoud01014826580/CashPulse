@@ -97,6 +97,13 @@ urlpatterns = [
     ),
 
 
+    path(
+        "api/feedback/latest/",
+        views.ATMLatestFeedbackAPIView.as_view(),
+        name="atm-latest-feedback",
+    ),
+
+
 ]
 
 
